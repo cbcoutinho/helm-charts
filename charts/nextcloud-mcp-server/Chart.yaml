@@ -2,7 +2,7 @@ apiVersion: v2
 name: nextcloud-mcp-server
 description: A Helm chart for deploying Nextcloud MCP Server - enables AI assistants to interact with Nextcloud
 type: application
-version: 0.106.7
+version: 0.106.8
 appVersion: "0.228.0"
 # policy/v1 (PodDisruptionBudget) was promoted in Kubernetes 1.21.
 kubeVersion: ">=1.21.0-0"
@@ -30,11 +30,9 @@ annotations:
   grafana_dashboard_folder: "Nextcloud MCP"
   artifacthub.io/changes: |
     - kind: changed
-      description: "pin qdrant sidecar image by digest"
+      description: "update ghcr.io/cbcoutinho/nextcloud-mcp-server docker tag to v0.228.0"
     - kind: changed
-      description: "migrate config renovate.json"
-    - kind: changed
-      description: "extend config:best-practices"
+      description: "don't digest-pin the Chart.yaml appVersion dependency"
 dependencies:
   - name: qdrant
     version: "1.20.2"
