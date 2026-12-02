@@ -45,7 +45,7 @@
       "pinDigests": false
     },
     {
-      "description": "image.tag in values.yaml is empty on purpose: the chart falls back to appVersion (managed by the regex manager above). Left enabled, the helm-values manager pins a digest into it (tag \"@sha256:...\"), which renders an invalid image reference.",
+      "description": "image.tag in values.yaml is empty on purpose: the chart falls back to appVersion (managed by the regex manager above). Left enabled, the helm-values manager pins a digest into it (tag \"@sha256:...\"), which renders an invalid image reference. With the tag empty, Renovate names the dependency with a trailing colon, so both spellings are listed.",
       "matchManagers": [
         "helm-values"
       ],
@@ -53,7 +53,8 @@
         "charts/nextcloud-mcp-server/values.yaml"
       ],
       "matchDepNames": [
-        "ghcr.io/cbcoutinho/nextcloud-mcp-server"
+        "ghcr.io/cbcoutinho/nextcloud-mcp-server",
+        "ghcr.io/cbcoutinho/nextcloud-mcp-server:"
       ],
       "enabled": false
     }
