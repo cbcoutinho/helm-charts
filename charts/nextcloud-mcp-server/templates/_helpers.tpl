@@ -236,10 +236,11 @@ Return the MCP server port
 {{- end }}
 
 {{/*
-Return the image tag (always uses chart appVersion)
+Return the image tag: .Values.image.tag when set and non-empty, otherwise the
+chart appVersion. Used by the API and every ingest worker Deployment.
 */}}
 {{- define "nextcloud-mcp-server.imageTag" -}}
-{{- .Chart.AppVersion }}
+{{- .Values.image.tag | default .Chart.AppVersion }}
 {{- end }}
 
 {{/*
