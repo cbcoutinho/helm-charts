@@ -25,7 +25,10 @@ strategy:
 image:
   repository: ghcr.io/cbcoutinho/nextcloud-mcp-server
   pullPolicy: IfNotPresent
-  # Image tag is automatically set to chart appVersion
+  # Image tag for the API and every ingest worker Deployment. Leave empty to
+  # use the chart appVersion (recommended); set it only to pin a release to a
+  # different server version.
+  tag: ""
 
 imagePullSecrets: []
 nameOverride: ""

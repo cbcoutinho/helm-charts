@@ -1,0 +1,85 @@
+suite: image tag override
+#
+# The API and every ingest worker Deployment build their image from the
+# nextcloud-mcp-server.imageTag helper: image.tag when set, otherwise the chart
+# appVersion. Pins the chart metadata so the assertions don't move with
+# Renovate's appVersion bumps.
+#
+templates:
+  - templates/deployment.yaml
+  - templates/worker-deployment.yaml
+  - templates/settings-configmap.yaml
+  # Not asserted on; the Deployments checksum it, so it must render.
+  - templates/secret.yaml
+
+chart:
+  appVersion: 9.9.9
+
+set:
+  ingest.splitWorker: true
+
+tests:
+  - it: defaults the API image to the chart appVersion
+    template: templates/deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/cbcoutinho/nextcloud-mcp-server:9.9.9
+
+  - it: defaults the worker image to the chart appVersion
+    template: templates/worker-deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/cbcoutinho/nextcloud-mcp-server:9.9.9
+
+  - it: treats an empty image.tag as unset
+    template: templates/deployment.yaml
+    set:
+      image.tag: ""
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/cbcoutinho/nextcloud-mcp-server:9.9.9
+
+  - it: uses image.tag on the API
+    template: templates/deployment.yaml
+    set:
+      image.tag: "1.2.3"
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/cbcoutinho/nextcloud-mcp-server:1.2.3
+
+  - it: uses image.tag on the worker
+    template: templates/worker-deployment.yaml
+    set:
+      image.tag: "1.2.3"
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/cbcoutinho/nextcloud-mcp-server:1.2.3
+
+  - it: uses image.tag on every worker tier
+    template: templates/worker-deployment.yaml
+    set:
+      image.tag: "1.2.3"
+      ingest.worker.tiers:
+        - name: fast
+        - name: structured
+        - name: ocr
+    asserts:
+      - hasDocuments:
+          count: 3
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/cbcoutinho/nextcloud-mcp-server:1.2.3
+
+  - it: leaves the version label on the chart appVersion
+    template: templates/deployment.yaml
+    set:
+      image.tag: "1.2.3"
+    asserts:
+      - equal:
+          path: metadata.labels["app.kubernetes.io/version"]
+          value: 9.9.9

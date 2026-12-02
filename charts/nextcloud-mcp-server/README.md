@@ -163,8 +163,7 @@ mcp:
 |-----------|-------------|---------|
 | `image.repository` | Container image repository | `ghcr.io/cbcoutinho/nextcloud-mcp-server` |
 | `image.pullPolicy` | Image pull policy | `IfNotPresent` |
-
-**Note:** Image tag is automatically set to the chart's `appVersion` and cannot be overridden.
+| `image.tag` | Image tag for the API and all ingest worker Deployments. Empty uses the chart's `appVersion` | `""` |
 
 #### Resources
 
