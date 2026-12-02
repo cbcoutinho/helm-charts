@@ -1,6 +1,8 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["config:best-practices"],
+  "extends": [
+    "config:best-practices"
+  ],
   "semanticCommits": "enabled",
   "semanticCommitScope": "helm",
   "semanticCommitType": "build",
@@ -41,6 +43,19 @@
         "ghcr.io/cbcoutinho/nextcloud-mcp-server"
       ],
       "pinDigests": false
+    },
+    {
+      "description": "image.tag in values.yaml is empty on purpose: the chart falls back to appVersion (managed by the regex manager above). Left enabled, the helm-values manager pins a digest into it (tag \"@sha256:...\"), which renders an invalid image reference.",
+      "matchManagers": [
+        "helm-values"
+      ],
+      "matchFileNames": [
+        "charts/nextcloud-mcp-server/values.yaml"
+      ],
+      "matchDepNames": [
+        "ghcr.io/cbcoutinho/nextcloud-mcp-server"
+      ],
+      "enabled": false
     }
   ]
 }
