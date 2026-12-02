@@ -28,7 +28,7 @@ image:
   # Image tag for the API and every ingest worker Deployment. Leave empty to
   # use the chart appVersion (recommended); set it only to pin a release to a
   # different server version.
-  tag: ""
+  tag: "@sha256:b44f914ab13024717ba168327080902ec77070f89d9431387436d80592ce8f8c"
 
 imagePullSecrets: []
 nameOverride: ""
