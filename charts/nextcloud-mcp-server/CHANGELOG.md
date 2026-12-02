@@ -14,6 +14,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Configurable resource limits
 - Grafana dashboard annotations
 
+## nextcloud-mcp-server-0.107.2 (2026-12-02)
+
+### Fix
+
+- **renovate**: match the empty-tag dep name so image.tag is never digest-pinned
+- **renovate**: don't pin a digest into the empty nextcloud-mcp-server image.tag
+
 ## nextcloud-mcp-server-0.107.1 (2026-12-02)
 
 ## nextcloud-mcp-server-0.107.0 (2026-12-02)
