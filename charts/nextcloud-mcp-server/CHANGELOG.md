@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Configurable resource limits
 - Grafana dashboard annotations
 
+## nextcloud-mcp-server-0.107.4 (2026-12-03)
+
 ## nextcloud-mcp-server-0.107.3 (2026-12-02)
 
 ## nextcloud-mcp-server-0.107.2 (2026-12-02)
