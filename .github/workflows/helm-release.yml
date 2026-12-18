@@ -5,6 +5,7 @@ on:
     tags:
       - "*-[0-9]*.[0-9]*.[0-9]*"
   workflow_call:
+  workflow_dispatch:
 
 jobs:
   release:
@@ -56,9 +57,22 @@ jobs:
             ./scripts/render-release-notes.sh "$chart_name"
           done
 
+      - name: List charts
+        id: charts
+        run: |
+          {
+            echo "charts<<EOF"
+            for chart_yaml in charts/*/Chart.yaml; do dirname "$chart_yaml"; done
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Run chart-releaser
         uses: helm/chart-releaser-action@92c6b97fa9f664492a2592e0d1d80bc6bf378957 # v1.9.0
         with:
+          # Name every chart: change detection diffs against the latest tag before
+          # HEAD, so a merge landing after the bump commit hides the new version.
+          # skip_existing leaves already-released versions alone.
+          charts: ${{ steps.charts.outputs.charts }}
           skip_existing: true
           config: cr-config.yaml
         env:

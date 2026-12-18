@@ -154,8 +154,8 @@ jobs:
           fi
 
   release:
+    # Runs even without a bump, so a version an earlier run missed gets published.
     needs: bump-version
-    if: needs.bump-version.outputs.bumped == 'true'
     uses: ./.github/workflows/helm-release.yml
     secrets: inherit
     permissions:
