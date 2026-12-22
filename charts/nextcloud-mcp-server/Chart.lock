@@ -1,9 +1,9 @@
 dependencies:
 - name: qdrant
   repository: https://qdrant.github.io/qdrant-helm
-  version: 1.20.3
+  version: 1.21.0
 - name: ollama
   repository: https://otwld.github.io/ollama-helm
   version: 1.98.0
-digest: sha256:29f17173d6b8565e5df31869cbca61a67d2c6fb283b6bdcdba747fefcb2ac818
-generated: "2026-12-17T17:45:47.149906799Z"
+digest: sha256:9f39a0fa9311f830c3eebd8221ae97d85de36c7fae5510cb061fec6e3465be2c
+generated: "2026-12-22T05:09:00.170617414Z"

@@ -33,7 +33,7 @@ annotations:
       description: "update ghcr.io/cbcoutinho/nextcloud-mcp-server docker tag to v0.274.4"
 dependencies:
   - name: qdrant
-    version: "1.20.3"
+    version: "1.21.0"
     repository: https://qdrant.github.io/qdrant-helm
     condition: qdrant.networkMode.deploySubchart
   - name: ollama
