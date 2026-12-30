@@ -198,6 +198,7 @@ mcp:
 | `autoscaling.minReplicas` | Minimum replicas | `1` |
 | `autoscaling.maxReplicas` | Maximum replicas | `10` |
 | `autoscaling.targetCPUUtilizationPercentage` | Target CPU % | `80` |
+| `apiSelectorComponent` | Add `app.kubernetes.io/component: api` to the API Deployment selector so it does not match ingest-worker pods (needed when the API and the workers each have an HPA). Changing it on an existing release requires recreating the API Deployment, see [Enabling `apiSelectorComponent`](#enabling-apiselectorcomponent) | `false` |
 
 #### Health Probes
 
@@ -880,6 +881,73 @@ helm upgrade nextcloud-mcp nextcloud-mcp/nextcloud-mcp-server -f custom-values.y
 helm upgrade nextcloud-mcp nextcloud-mcp/nextcloud-mcp-server \
   --set resources.limits.memory=1Gi
 ```
+
+### Enabling `apiSelectorComponent`
+
+**Why.** The API Deployment's selector uses only the `app.kubernetes.io/name`
+and `app.kubernetes.io/instance` labels, which the ingest-worker pods carry
+too. When the API Deployment has an HPA (`autoscaling.enabled`) and a worker
+Deployment has one as well (for example the HPA a KEDA ScaledObject creates),
+both HPAs select the same pods. Kubernetes then reports `AmbiguousSelector` and
+scales neither. `apiSelectorComponent: true` adds
+`app.kubernetes.io/component: api` to the API selector so it matches only the
+API pods.
+
+**The selector is immutable.** A Deployment's `spec.selector` cannot be
+changed in place, so the first `helm upgrade` (or Argo CD sync) with the value
+on fails until the API Deployment is deleted and created again. The steps below
+use `<release>-nextcloud-mcp-server` for the API Deployment name; check yours
+with `kubectl get deployment -n <namespace>`.
+
+**Low-downtime path (recommended).**
+
+1. Switch the API to a rolling update that never removes a Ready pod first,
+   and turn the value on, in the same values change:
+
+   ```yaml
+   apiSelectorComponent: true
+   strategy:
+     type: RollingUpdate
+     rollingUpdate:
+       maxUnavailable: 0
+       maxSurge: 1
+   ```
+
+2. Delete only the Deployment object, leaving its ReplicaSet and pods serving
+   traffic:
+
+   ```bash
+   kubectl delete deployment <release>-nextcloud-mcp-server -n <namespace> --cascade=orphan
+   ```
+
+3. Run the upgrade (or the Argo CD sync) with the new values.
+4. Wait until the new API pod is Ready:
+
+   ```bash
+   kubectl rollout status deployment/<release>-nextcloud-mcp-server -n <namespace>
+   ```
+
+5. Check that the old ReplicaSet is gone or scaled to zero. The old pods
+   already carry `component: api`, so the recreated Deployment is expected to
+   adopt the old ReplicaSet and scale it down during the rollout. If it was
+   left without an owner (no `ownerReferences`, pods still running), delete it:
+
+   ```bash
+   kubectl get replicaset -n <namespace> \
+     -l app.kubernetes.io/name=nextcloud-mcp-server,app.kubernetes.io/instance=<release>,app.kubernetes.io/component=api \
+     -o custom-columns=NAME:.metadata.name,DESIRED:.spec.replicas,READY:.status.readyReplicas,OWNER:.metadata.ownerReferences[0].name
+   kubectl delete replicaset <old-replicaset> -n <namespace>
+   ```
+
+With the default `strategy.type: Recreate`, the same steps work, but the
+rollout stops all old API pods before the new one starts, so the API is
+briefly down. A plain `kubectl delete deployment` (without `--cascade=orphan`)
+followed by the upgrade is the simpler fallback, with the API down until the
+new pod is Ready.
+
+**Deployment scaled to zero.** If the API Deployment has no running pods (for
+example a suspended release), simply delete it without `--cascade=orphan`
+before the upgrade.
 
 ## Uninstalling
 

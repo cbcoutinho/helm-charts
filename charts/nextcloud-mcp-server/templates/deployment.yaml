@@ -13,6 +13,9 @@ spec:
   selector:
     matchLabels:
       {{- include "nextcloud-mcp-server.selectorLabels" . | nindent 6 }}
+      {{- if .Values.apiSelectorComponent }}
+      app.kubernetes.io/component: api
+      {{- end }}
   template:
     metadata:
       annotations:

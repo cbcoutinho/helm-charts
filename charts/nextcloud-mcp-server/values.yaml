@@ -561,6 +561,16 @@ readinessProbe:
   timeoutSeconds: 3
   failureThreshold: 3
 
+# Add `app.kubernetes.io/component: api` to the API Deployment's selector, so
+# it no longer matches the ingest-worker pods (which carry the same name/instance
+# labels). Without it, an HPA on the API Deployment (autoscaling.enabled) and one
+# on a worker Deployment (e.g. created by a KEDA ScaledObject) select the same
+# pods, Kubernetes reports AmbiguousSelector and scales neither.
+# A Deployment selector is immutable: turning this on for an existing release
+# fails the upgrade until the API Deployment is deleted and recreated. See
+# "Enabling apiSelectorComponent" under Upgrading in the README.
+apiSelectorComponent: false
+
 # Autoscaling configuration
 autoscaling:
   enabled: false
