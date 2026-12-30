@@ -97,10 +97,12 @@ Your Nextcloud MCP Server has been deployed in {{ .Values.auth.mode }} authentic
    - Semantic Search: Enabled
    - Scan Interval: {{ .Values.semanticSearch.scanInterval }}s
    - Processor Workers: {{ .Values.semanticSearch.processorWorkers }}
-   {{- if .Values.qdrant.enabled }}
+   {{- if eq .Values.vectorStore.backend "lance" }}
+   - Vector store: Lance table under {{ .Values.vectorStore.lance.tableUri }}
+   {{- else if .Values.qdrant.networkMode.deploySubchart }}
    - Qdrant: Deployed as subchart ({{ .Release.Name }}-qdrant:6333)
    {{- else }}
-   - Qdrant: Not deployed (configure external instance)
+   - Qdrant: {{ .Values.qdrant.mode }} mode
    {{- end }}
    {{- if .Values.ollama.enabled }}
    - Ollama: Deployed as subchart ({{ .Release.Name }}-ollama:11434)

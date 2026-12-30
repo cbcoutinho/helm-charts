@@ -1,0 +1,283 @@
+suite: vector store selection (Qdrant or Lance)
+templates:
+  - templates/deployment.yaml
+  - templates/worker-deployment.yaml
+  - templates/pvc.yaml
+  - templates/service.yaml
+  # Not asserted on; the Deployments include them for checksum annotations.
+  - templates/settings-configmap.yaml
+  - templates/secret.yaml
+
+tests:
+  - it: stays on Qdrant by default
+    template: templates/deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: QDRANT_LOCATION
+            value: ":memory:"
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name=="VECTOR_BACKEND")]
+
+  - it: configures Lance on S3 with fixed keys on the API pod and every worker
+    templates:
+      - templates/deployment.yaml
+      - templates/worker-deployment.yaml
+    set: &s3
+      vectorStore.backend: lance
+      vectorStore.lance.tableUri: s3://bucket/index
+      vectorStore.lance.commit: postgres
+      vectorStore.lance.versionStore.existingSecret: versions
+      vectorStore.lance.s3.endpoint: https://s3.example.com
+      vectorStore.lance.s3.region: eu-1
+      vectorStore.lance.s3.pathStyle: true
+      vectorStore.lance.s3.unsignedPayload: true
+      vectorStore.lance.s3.existingSecret: lance-s3
+      ingest.splitWorker: true
+      ingest.worker.tiers:
+        - name: fast
+        - name: ocr
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: VECTOR_BACKEND, value: lance}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: LANCE_TABLE_URI, value: "s3://bucket/index"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: LANCE_COMMIT, value: postgres}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: LANCE_VERSION_STORE_DSN
+            valueFrom: {secretKeyRef: {name: versions, key: dsn}}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: LANCE_ENDPOINT, value: "https://s3.example.com"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: LANCE_REGION, value: eu-1}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: LANCE_PATH_STYLE, value: "true"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: LANCE_S3_UNSIGNED_PAYLOAD, value: "true"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: LANCE_ACCESS_KEY_ID
+            valueFrom: {secretKeyRef: {name: lance-s3, key: access-key-id}}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: LANCE_SECRET_ACCESS_KEY
+            valueFrom: {secretKeyRef: {name: lance-s3, key: secret-access-key}}
+      # The collection names the Lance table, so it stays.
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: QDRANT_COLLECTION, value: nextcloud_content}
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name=="QDRANT_LOCATION")]
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name=="QDRANT_URL")]
+
+  - it: logs in with web identity, without keys
+    template: templates/deployment.yaml
+    set:
+      vectorStore.backend: lance
+      vectorStore.lance.tableUri: s3://bucket/index
+      vectorStore.lance.s3.webIdentity:
+        roleArn: arn:aws:iam::000000000000:role/lance
+        tokenFile: /var/run/secrets/s3/token
+        stsEndpoint: https://sts.example.com
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: AWS_ROLE_ARN, value: "arn:aws:iam::000000000000:role/lance"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: AWS_WEB_IDENTITY_TOKEN_FILE, value: /var/run/secrets/s3/token}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: AWS_ENDPOINT_URL_STS, value: "https://sts.example.com"}
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name=="LANCE_ACCESS_KEY_ID")]
+
+  # Unset values must not be rendered, or the chart would freeze the server's
+  # defaults.
+  - it: renders only the table location when nothing else is set
+    template: templates/deployment.yaml
+    set:
+      vectorStore.backend: lance
+      vectorStore.lance.tableUri: s3://bucket/index
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name=="LANCE_COMMIT")]
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name=="LANCE_VERSION_STORE_DSN")]
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name=="LANCE_ENDPOINT")]
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name=="LANCE_PATH_STYLE")]
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name=="LANCE_S3_UNSIGNED_PAYLOAD")]
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name=="AWS_ROLE_ARN")]
+
+  - it: passes other settings through, large numbers unchanged
+    template: templates/deployment.yaml
+    values:
+      - values/lance-settings.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: LANCE_INDEX_CACHE_SIZE_BYTES, value: "1073741824"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: LANCE_SEARCH_CANDIDATES, value: "0"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: LANCE_NPROBES, value: auto}
+
+  - it: keeps a local table on the data volume
+    template: templates/deployment.yaml
+    set: &local
+      vectorStore.backend: lance
+      vectorStore.lance.tableUri: /app/data/lance
+    asserts:
+      - exists:
+          path: spec.template.spec.volumes[?(@.name=="data-storage")].persistentVolumeClaim
+
+  - it: creates the data volume for a local table
+    template: templates/pvc.yaml
+    set: *local
+    asserts:
+      - hasDocuments:
+          count: 1
+
+  - it: needs no data volume for an S3 table
+    template: templates/pvc.yaml
+    set: *s3
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: accepts a local folder on a volume of the user
+    template: templates/deployment.yaml
+    set:
+      vectorStore.backend: lance
+      vectorStore.lance.tableUri: file:///index/lance
+      volumeMounts:
+        - name: index
+          mountPath: /index
+    asserts:
+      - hasDocuments:
+          count: 1
+
+  - it: leaves no Qdrant sidecar behind when qdrant.mode is still sidecar
+    template: templates/deployment.yaml
+    set:
+      vectorStore.backend: lance
+      vectorStore.lance.tableUri: s3://bucket/index
+      qdrant.mode: sidecar
+    asserts:
+      - lengthEqual:
+          path: spec.template.spec.containers
+          count: 1
+      - notExists:
+          path: spec.template.spec.volumes[?(@.name=="qdrant-snapshots")]
+      - notExists:
+          path: spec.ports[?(@.name=="qdrant-metrics")]
+        template: templates/service.yaml
+
+  # --- Refused at render time ---------------------------------------------
+  - it: refuses an unknown backend
+    template: templates/deployment.yaml
+    set:
+      vectorStore.backend: Lance
+    asserts:
+      - failedTemplate:
+          errorPattern: vectorStore.backend must be qdrant or lance
+
+  - it: refuses Lance without a table location
+    template: templates/deployment.yaml
+    set:
+      vectorStore.backend: lance
+    asserts:
+      - failedTemplate:
+          errorPattern: set vectorStore.lance.tableUri
+
+  - it: refuses Lance together with the Qdrant subchart
+    template: templates/deployment.yaml
+    set:
+      vectorStore.backend: lance
+      vectorStore.lance.tableUri: s3://bucket/index
+      qdrant.networkMode.deploySubchart: true
+    asserts:
+      - failedTemplate:
+          errorPattern: deploySubchart would still deploy Qdrant
+
+  - it: refuses web identity without a token file
+    template: templates/deployment.yaml
+    set:
+      vectorStore.backend: lance
+      vectorStore.lance.tableUri: s3://bucket/index
+      vectorStore.lance.s3.webIdentity.roleArn: arn:aws:iam::000000000000:role/lance
+    asserts:
+      - failedTemplate:
+          errorPattern: needs both roleArn and tokenFile
+
+  - it: refuses two logins
+    template: templates/deployment.yaml
+    set:
+      vectorStore.backend: lance
+      vectorStore.lance.tableUri: s3://bucket/index
+      vectorStore.lance.s3.existingSecret: lance-s3
+      vectorStore.lance.s3.webIdentity:
+        roleArn: arn:aws:iam::000000000000:role/lance
+        tokenFile: /token
+    asserts:
+      - failedTemplate:
+          errorPattern: existingSecret or webIdentity, not both
+
+  - it: refuses a secret in the plain settings map
+    template: templates/deployment.yaml
+    set:
+      vectorStore.backend: lance
+      vectorStore.lance.tableUri: s3://bucket/index
+      vectorStore.lance.settings.LANCE_SECRET_ACCESS_KEY: secret
+    asserts:
+      - failedTemplate:
+          errorPattern: LANCE_SECRET_ACCESS_KEY is not allowed
+
+  - it: refuses a data volume table with split workers
+    template: templates/worker-deployment.yaml
+    set:
+      vectorStore.backend: lance
+      vectorStore.lance.tableUri: /app/data/lance
+      ingest.splitWorker: true
+    asserts:
+      - failedTemplate:
+          errorPattern: only one pod can use
+
+  - it: refuses a data volume table with several replicas
+    template: templates/deployment.yaml
+    set:
+      vectorStore.backend: lance
+      vectorStore.lance.tableUri: /app/data
+      replicaCount: 2
+    asserts:
+      - failedTemplate:
+          errorPattern: only one pod can use
+
+  - it: refuses a local folder that would be lost or read-only
+    template: templates/deployment.yaml
+    set:
+      vectorStore.backend: lance
+      vectorStore.lance.tableUri: /index
+    asserts:
+      - failedTemplate:
+          errorPattern: no volumeMount covers it

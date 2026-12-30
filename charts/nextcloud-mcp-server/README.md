@@ -342,6 +342,38 @@ pods only.
 - **Large chunks (1024+)**: Better context preservation, less precise matching
 - **Overlap**: Should be 10-20% of chunk size to preserve context across boundaries
 
+**Vector store:**
+
+`vectorStore.backend` selects where the search index lives: `qdrant` (default, configured under `qdrant`) or `lance`, which keeps it as [Lance](https://github.com/lance-format/lance) tables in S3-compatible object storage or in a local folder. Lance needs a server v0.290.0 or later, and `commit: postgres` needs v0.298.0 or later.
+
+> **Changing the backend does not move an existing index.** The server starts with an empty one and indexes every document again.
+
+```yaml
+vectorStore:
+  backend: lance
+  lance:
+    tableUri: s3://my-bucket/index
+    commit: postgres # storage without conditional writes; uses `database`
+    s3:
+      endpoint: https://s3.example.com
+      existingSecret: lance-s3 # keys access-key-id and secret-access-key
+    settings:
+      LANCE_INDEX_CACHE_SIZE_BYTES: 1073741824
+```
+
+| Parameter | Description | Default |
+|-----------|-------------|---------|
+| `vectorStore.backend` | `qdrant` or `lance` (`VECTOR_BACKEND`) | `qdrant` |
+| `vectorStore.lance.tableUri` | `s3://bucket/prefix` or a local folder; required with `lance`. A folder under `/app/data` uses the data volume and works for a single pod only | `""` |
+| `vectorStore.lance.commit` | `auto`, `conditional` or `postgres`; empty keeps the server's default | `""` |
+| `vectorStore.lance.versionStore.existingSecret` / `.secretKey` | Secret with the PostgreSQL URL of the `postgres` commit method; empty uses the server's own `database` | `""` / `dsn` |
+| `vectorStore.lance.s3.endpoint` / `.region` | S3 endpoint (empty: AWS S3) and region | `""` |
+| `vectorStore.lance.s3.pathStyle` | Path-style addressing, as MinIO usually needs | `false` |
+| `vectorStore.lance.s3.unsignedPayload` | Send unsigned request bodies | `false` |
+| `vectorStore.lance.s3.existingSecret` | Secret with fixed keys, under `accessKeyIdKey` and `secretAccessKeyKey` | `""` |
+| `vectorStore.lance.s3.webIdentity.roleArn` / `.tokenFile` / `.stsEndpoint` | Login with a mounted token file instead of fixed keys. Sets the standard `AWS_*` variables | `""` |
+| `vectorStore.lance.settings` | Any other `LANCE_*` setting, by its environment variable name | `{}` |
+
 **Qdrant Vector Database:**
 
 Qdrant supports four deployment modes via `qdrant.mode`:

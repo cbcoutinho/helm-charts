@@ -1,0 +1,8 @@
+vectorStore:
+  backend: lance
+  lance:
+    tableUri: s3://bucket/index
+    settings:
+      LANCE_INDEX_CACHE_SIZE_BYTES: 1073741824
+      LANCE_SEARCH_CANDIDATES: 0
+      LANCE_NPROBES: auto

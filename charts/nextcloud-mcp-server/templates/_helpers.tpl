@@ -197,9 +197,11 @@ true
 true
 {{- else if and (eq .Values.auth.mode "login-flow") (not $dbConfigured) -}}
 true
-{{- else if and (eq .Values.qdrant.mode "persistent") .Values.qdrant.localPersistence.enabled -}}
+{{- else if and (eq (include "nextcloud-mcp-server.qdrantMode" .) "persistent") .Values.qdrant.localPersistence.enabled -}}
 true
-{{- else if eq .Values.qdrant.mode "sidecar" -}}
+{{- else if eq (include "nextcloud-mcp-server.qdrantMode" .) "sidecar" -}}
+true
+{{- else if hasPrefix "/app/data/" (printf "%s/" (include "nextcloud-mcp-server.lanceLocalPath" .)) -}}
 true
 {{- else -}}
 false
@@ -221,7 +223,7 @@ false
 Check if legacy qdrant persistence config is being used
 */}}
 {{- define "nextcloud-mcp-server.legacyQdrantPersistence" -}}
-{{- if and (eq .Values.qdrant.mode "persistent") .Values.qdrant.localPersistence.enabled (not .Values.dataStorage.enabled) -}}
+{{- if and (eq (include "nextcloud-mcp-server.qdrantMode" .) "persistent") .Values.qdrant.localPersistence.enabled (not .Values.dataStorage.enabled) -}}
 true
 {{- else -}}
 false
@@ -510,8 +512,13 @@ storage/embedding/processing config.
             - name: CUSTOM_PROCESSOR_TYPES
               value: {{ .Values.documentProcessing.custom.types | quote }}
             {{- end }}
+            {{- include "nextcloud-mcp-server.validateVectorStore" . }}
+            {{- if eq .Values.vectorStore.backend "lance" }}
+            # Lance vector store. QDRANT_COLLECTION below names its table.
+            {{- include "nextcloud-mcp-server.lanceEnv" . | nindent 12 }}
+            {{- else }}
             # Qdrant Vector Database
-            {{- if eq .Values.qdrant.mode "network" }}
+            {{- if eq (include "nextcloud-mcp-server.qdrantMode" .) "network" }}
             # Network mode: Use dedicated Qdrant service
             {{- if .Values.qdrant.networkMode.deploySubchart }}
             - name: QDRANT_URL
@@ -527,7 +534,7 @@ storage/embedding/processing config.
                   name: {{ .Values.qdrant.networkMode.existingSecret | default (printf "%s-qdrant" .Release.Name) }}
                   key: {{ .Values.qdrant.networkMode.secretKey }}
             {{- end }}
-            {{- else if eq .Values.qdrant.mode "sidecar" }}
+            {{- else if eq (include "nextcloud-mcp-server.qdrantMode" .) "sidecar" }}
             # Sidecar mode: Qdrant runs in the same pod, reachable on localhost
             - name: QDRANT_URL
               value: "http://localhost:6333"
@@ -538,7 +545,7 @@ storage/embedding/processing config.
                   name: {{ include "nextcloud-mcp-server.qdrantSidecarSecretName" . }}
                   key: {{ .Values.qdrant.sidecar.secretKey }}
             {{- end }}
-            {{- else if eq .Values.qdrant.mode "persistent" }}
+            {{- else if eq (include "nextcloud-mcp-server.qdrantMode" .) "persistent" }}
             # Persistent local mode: File-based storage
             - name: QDRANT_LOCATION
               value: {{ .Values.qdrant.localPersistence.dataPath | quote }}
@@ -546,6 +553,7 @@ storage/embedding/processing config.
             # In-memory mode (default): Ephemeral storage
             - name: QDRANT_LOCATION
               value: ":memory:"
+            {{- end }}
             {{- end }}
             - name: QDRANT_COLLECTION
               value: {{ .Values.qdrant.collection | quote }}
@@ -692,4 +700,145 @@ these six lines of `if`.
             # over-privileging worker Pods.
             {{- toYaml . | nindent 12 }}
             {{- end }}
+{{- end }}
+
+{{/*
+qdrant.mode, or "" when another vector store is selected. Every template that
+renders something for Qdrant asks this, so `vectorStore.backend: lance` leaves
+no Qdrant sidecar, volume, port or secret behind.
+*/}}
+{{- define "nextcloud-mcp-server.qdrantMode" -}}
+{{- if eq .Values.vectorStore.backend "qdrant" -}}{{ .Values.qdrant.mode }}{{- end -}}
+{{- end }}
+
+{{/*
+The local folder of the Lance table, or "" for Qdrant and for s3:// tables.
+*/}}
+{{- define "nextcloud-mcp-server.lanceLocalPath" -}}
+{{- $uri := .Values.vectorStore.lance.tableUri | default "" -}}
+{{- if and (eq .Values.vectorStore.backend "lance") (not (hasPrefix "s3://" (lower $uri))) -}}
+{{- trimPrefix "file://" $uri | trimSuffix "/" -}}
+{{- end -}}
+{{- end }}
+
+{{/*
+Fail at render time on vector store values the server would refuse, or that
+would lose the index.
+*/}}
+{{- define "nextcloud-mcp-server.validateVectorStore" -}}
+{{- $vs := .Values.vectorStore -}}
+{{- if not (has $vs.backend (list "qdrant" "lance")) -}}
+  {{- fail (printf "vectorStore.backend must be qdrant or lance, got %q" (toString $vs.backend)) -}}
+{{- end -}}
+{{- if eq $vs.backend "lance" -}}
+  {{- $l := $vs.lance -}}
+  {{- if not $l.tableUri -}}
+    {{- fail "vectorStore.backend is lance: set vectorStore.lance.tableUri to an s3:// URI or a local folder" -}}
+  {{- end -}}
+  {{- if .Values.qdrant.networkMode.deploySubchart -}}
+    {{- fail "vectorStore.backend is lance, but qdrant.networkMode.deploySubchart would still deploy Qdrant: set it to false" -}}
+  {{- end -}}
+  {{- $wi := $l.s3.webIdentity -}}
+  {{- if ne (empty $wi.roleArn) (empty $wi.tokenFile) -}}
+    {{- fail "vectorStore.lance.s3.webIdentity needs both roleArn and tokenFile" -}}
+  {{- end -}}
+  {{- if and $wi.stsEndpoint (not $wi.tokenFile) -}}
+    {{- fail "vectorStore.lance.s3.webIdentity.stsEndpoint needs roleArn and tokenFile" -}}
+  {{- end -}}
+  {{- if and $wi.tokenFile $l.s3.existingSecret -}}
+    {{- fail "vectorStore.lance.s3: set existingSecret or webIdentity, not both" -}}
+  {{- end -}}
+  {{- $reserved := list "LANCE_TABLE_URI" "LANCE_COMMIT" "LANCE_VERSION_STORE_DSN" "LANCE_ENDPOINT" "LANCE_REGION" "LANCE_PATH_STYLE" "LANCE_S3_UNSIGNED_PAYLOAD" "LANCE_ACCESS_KEY_ID" "LANCE_SECRET_ACCESS_KEY" -}}
+  {{- range $name, $_ := $l.settings -}}
+    {{- if or (not (hasPrefix "LANCE_" $name)) (has $name $reserved) -}}
+      {{- fail (printf "vectorStore.lance.settings.%s is not allowed: use it only for LANCE_* settings that have no value of their own under vectorStore.lance" $name) -}}
+    {{- end -}}
+  {{- end -}}
+  {{- $path := include "nextcloud-mcp-server.lanceLocalPath" . -}}
+  {{- if and $path (hasPrefix "/app/data/" (printf "%s/" $path)) -}}
+    {{- if or .Values.ingest.splitWorker .Values.autoscaling.enabled (gt (int .Values.replicaCount) 1) -}}
+      {{- fail "vectorStore.lance.tableUri is a folder on the data volume, which only one pod can use: with ingest.splitWorker, autoscaling or more than one replica, use an s3:// URI" -}}
+    {{- end -}}
+  {{- else if $path -}}
+    {{- $covered := false -}}
+    {{- range .Values.volumeMounts -}}
+      {{- if hasPrefix (printf "%s/" (trimSuffix "/" .mountPath)) (printf "%s/" $path) -}}
+        {{- $covered = true -}}
+      {{- end -}}
+    {{- end -}}
+    {{- if not $covered -}}
+      {{- fail (printf "vectorStore.lance.tableUri is the local folder %s, but no volumeMount covers it: use a folder under /app/data, or add a persistent volume with .Values.volumes and .Values.volumeMounts" $path) -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- end }}
+
+{{/*
+Lance settings for the API pod and the workers.
+*/}}
+{{- define "nextcloud-mcp-server.lanceEnv" -}}
+{{- $l := .Values.vectorStore.lance -}}
+- name: VECTOR_BACKEND
+  value: "lance"
+- name: LANCE_TABLE_URI
+  value: {{ $l.tableUri | quote }}
+{{- with $l.commit }}
+- name: LANCE_COMMIT
+  value: {{ . | quote }}
+{{- end }}
+{{- with $l.versionStore.existingSecret }}
+- name: LANCE_VERSION_STORE_DSN
+  valueFrom:
+    secretKeyRef:
+      name: {{ . | quote }}
+      key: {{ $l.versionStore.secretKey | quote }}
+{{- end }}
+{{- with $l.s3.endpoint }}
+- name: LANCE_ENDPOINT
+  value: {{ . | quote }}
+{{- end }}
+{{- with $l.s3.region }}
+- name: LANCE_REGION
+  value: {{ . | quote }}
+{{- end }}
+{{- if $l.s3.pathStyle }}
+- name: LANCE_PATH_STYLE
+  value: "true"
+{{- end }}
+{{- if $l.s3.unsignedPayload }}
+- name: LANCE_S3_UNSIGNED_PAYLOAD
+  value: "true"
+{{- end }}
+{{- with $l.s3.existingSecret }}
+- name: LANCE_ACCESS_KEY_ID
+  valueFrom:
+    secretKeyRef:
+      name: {{ . | quote }}
+      key: {{ $l.s3.accessKeyIdKey | quote }}
+- name: LANCE_SECRET_ACCESS_KEY
+  valueFrom:
+    secretKeyRef:
+      name: {{ . | quote }}
+      key: {{ $l.s3.secretAccessKeyKey | quote }}
+{{- end }}
+{{- with $l.s3.webIdentity }}
+{{- if .tokenFile }}
+- name: AWS_ROLE_ARN
+  value: {{ .roleArn | quote }}
+- name: AWS_WEB_IDENTITY_TOKEN_FILE
+  value: {{ .tokenFile | quote }}
+{{- end }}
+{{- with .stsEndpoint }}
+- name: AWS_ENDPOINT_URL_STS
+  value: {{ . | quote }}
+{{- end }}
+{{- end }}
+{{- range $name, $value := $l.settings }}
+{{- if not (kindIs "invalid" $value) }}
+- name: {{ $name }}
+  {{- /* Numbers from a values file are floats: without int64, 1073741824
+         would render as 1.073741824e+09. */}}
+  value: {{ ternary (printf "%d" (int64 $value)) (toString $value) (kindIs "float64" $value) | quote }}
+{{- end }}
+{{- end }}
 {{- end }}
