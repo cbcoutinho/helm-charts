@@ -11,8 +11,8 @@ if [ ! -f "$CHART_DIR/Chart.yaml" ]; then
     exit 1
 fi
 
-# Find last tag for this chart
-last_tag=$(git tag --sort=-creatordate | grep -E "^${CHART_NAME}-[0-9]" | head -n 1 || echo "")
+# Previous release of this chart. HEAD is the release commit, already tagged.
+last_tag=$(git describe --tags --abbrev=0 --match "${CHART_NAME}-[0-9]*" HEAD^ 2>/dev/null || echo "")
 
 if [ -z "$last_tag" ]; then
     log_range="HEAD"
@@ -34,15 +34,14 @@ map_kind() {
 changes_file=$(mktemp)
 trap 'rm -f "$changes_file"' EXIT
 
-# Parse conventional commits, skip merge/bump commits and CI-only types
+# Parse conventional commits, skip merge/release commits and CI-only types
 git log --format="%s" "$log_range" | while IFS= read -r msg; do
-    # Skip merge commits and bump commits
-    [[ "$msg" =~ ^(Merge|bump:) ]] && continue
+    # Skip merge commits and release-please's own commit
+    [[ "$msg" =~ ^(Merge|chore\(main\):\ release) ]] && continue
 
     # Match conventional commit format: type(scope)!: description
-    # The (scope) is optional, matching the chart's .cz.toml changelog_pattern,
-    # so scope-less commits (e.g. "feat: ...") are captured too. The optional
-    # scope is its own group, so the description is BASH_REMATCH[3], not [2].
+    # The (scope) is optional, so scope-less commits (e.g. "feat: ...") are
+    # captured too. It is its own group, so the description is BASH_REMATCH[3].
     if [[ "$msg" =~ ^(feat|fix|docs|refactor|perf|build|chore|security)(\(.*\))?\!?:\ (.+) ]]; then
         kind=$(map_kind "${BASH_REMATCH[1]}")
         desc="${BASH_REMATCH[3]}"

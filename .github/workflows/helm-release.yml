@@ -1,11 +1,20 @@
 name: Release Charts
 
 on:
-  push:
-    tags:
-      - "*-[0-9]*.[0-9]*.[0-9]*"
+  # No `push: tags`: release-please pushes tags as a GitHub App, which would
+  # start a second run next to the workflow_call from release-please.yml.
   workflow_call:
+    inputs:
+      tag:
+        description: "Release tag, <chart>-<version>"
+        required: true
+        type: string
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag, <chart>-<version>"
+        required: true
+        type: string
 
 jobs:
   release:
@@ -17,7 +26,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-          ref: main
+          ref: ${{ inputs.tag }}
 
       - name: Configure Git
         run: |
@@ -46,35 +55,27 @@ jobs:
             helm dependency build "$chart_dir"
           done
 
-      - name: Generate per-chart release notes
+      # release-please has already created the GitHub Release, and chart-releaser
+      # never uploads to a release that exists, so attach the package here. A
+      # re-run reuses the attached package: the index records its digest.
+      - name: Package chart and attach it to the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
         run: |
-          # Render each chart's artifacthub.io/changes annotation into a
-          # release-notes.md that chart-releaser uses as the GitHub Release body
-          # (see cr-config.yaml). This is what Renovate surfaces downstream.
-          for chart_dir in charts/*/; do
-            [ -f "$chart_dir/Chart.yaml" ] || continue
-            chart_name=$(basename "$chart_dir")
-            ./scripts/render-release-notes.sh "$chart_name"
-          done
+          chart="${TAG%-*}"
+          mkdir -p .cr-release-packages
+          if ! gh release download "$TAG" --pattern '*.tgz' --dir .cr-release-packages; then
+            ./scripts/update-artifacthub-changes.sh "$chart"
+            helm package "charts/$chart" --destination .cr-release-packages
+            gh release upload "$TAG" .cr-release-packages/*.tgz
+          fi
 
-      - name: List charts
-        id: charts
-        run: |
-          {
-            echo "charts<<EOF"
-            for chart_yaml in charts/*/Chart.yaml; do dirname "$chart_yaml"; done
-            echo "EOF"
-          } >> "$GITHUB_OUTPUT"
-
-      - name: Run chart-releaser
+      - name: Add the package to the Helm index
         uses: helm/chart-releaser-action@92c6b97fa9f664492a2592e0d1d80bc6bf378957 # v1.9.0
         with:
-          # Name every chart: change detection diffs against the latest tag before
-          # HEAD, so a merge landing after the bump commit hides the new version.
-          # skip_existing leaves already-released versions alone.
-          charts: ${{ steps.charts.outputs.charts }}
+          skip_packaging: true
           skip_existing: true
-          config: cr-config.yaml
         env:
           CR_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
 
@@ -85,7 +86,7 @@ jobs:
 
           # Switch to gh-pages branch
           git fetch origin gh-pages
-          git checkout gh-pages
+          git checkout -f gh-pages
 
           # Remove any leftover charts directory from gh-pages
           rm -rf charts 2>/dev/null || true

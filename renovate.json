@@ -36,6 +36,13 @@
   ],
   "packageRules": [
     {
+      "description": "release-please only releases for feat/fix/perf/refactor commits, so chart updates must be `fix` to ship. A rule, because config:best-practices sets `chore` with rules that override the top-level semanticCommitType",
+      "matchFileNames": [
+        "charts/**"
+      ],
+      "semanticCommitType": "fix"
+    },
+    {
       "description": "appVersion in Chart.yaml is a chart version string that the deployment template uses as the image tag, so it cannot hold a digest. Without this, docker:pinDigests fails the whole pin-dependencies branch.",
       "matchFileNames": [
         "charts/nextcloud-mcp-server/Chart.yaml"
