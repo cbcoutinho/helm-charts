@@ -1,0 +1,4 @@
+# Requests the owner's review when a pull request is opened as ready or a
+# draft is marked ready for review (see Deck card #1823).
+# This file only requests review; it does not gate merges.
+* @cbcoutinho
