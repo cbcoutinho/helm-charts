@@ -58,12 +58,18 @@ tests:
           path: spec.template.spec.containers[0].env
           content: {name: LANCE_MAINTENANCE_INTERVAL, value: "0"}
           count: 1
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: AWS_EC2_METADATA_DISABLED, value: "true"}
 
   - it: runs the command daily, one at a time, without retries
     set: *job
     template: templates/lance-maintenance-cronjob.yaml
     asserts:
       - isKind: {of: CronJob}
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content: {name: AWS_EC2_METADATA_DISABLED, value: "true"}
       - equal: {path: spec.schedule, value: "30 3 * * *"}
       - equal: {path: spec.concurrencyPolicy, value: Forbid}
       - equal: {path: spec.jobTemplate.spec.backoffLimit, value: 0}

@@ -841,6 +841,10 @@ Lance settings for the API pod, the workers and the maintenance job.
   value: {{ .roleArn | quote }}
 - name: AWS_WEB_IDENTITY_TOKEN_FILE
   value: {{ .tokenFile | quote }}
+# The token is the login, so skip the AWS SDK's instance metadata lookup:
+# where that address is blocked, every table open waits about 1 s for it.
+- name: AWS_EC2_METADATA_DISABLED
+  value: "true"
 {{- end }}
 {{- with .stsEndpoint }}
 - name: AWS_ENDPOINT_URL_STS
