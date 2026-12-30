@@ -1,0 +1,384 @@
+suite: ingest worker concurrency and prepare slots
+#
+# Deck #2892: ingest.worker.prepareSlots renders INGEST_PREPARE_SLOTS per worker
+# container, and on Lance (server >= 0.308.0) the untiered worker and the fast
+# tier default to --concurrency 16 with 4 prepare slots.
+#
+templates:
+  - templates/worker-deployment.yaml
+  - templates/settings-configmap.yaml
+  # Not asserted on; the Deployment checksums it, so it must render.
+  - templates/secret.yaml
+
+set:
+  ingest.splitWorker: true
+  image.tag: "0.308.0"
+
+tests:
+  # --- AC-1: the value and its env --------------------------------------------
+  - it: renders no INGEST_PREPARE_SLOTS when unset (qdrant)
+    template: templates/worker-deployment.yaml
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: INGEST_PREPARE_SLOTS
+          any: true
+
+  - it: renders a per-tier prepareSlots on that tier's container only
+    template: templates/worker-deployment.yaml
+    set:
+      ingest.worker.concurrency: "4"
+      ingest.worker.tiers:
+        - name: fast
+          prepareSlots: "3"
+        - name: structured
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: INGEST_PREPARE_SLOTS
+            value: "3"
+        documentIndex: 0
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: INGEST_PREPARE_SLOTS
+          any: true
+        documentIndex: 1
+
+  # --- AC-2: Lance defaults ------------------------------------------------------
+  - it: gives the untiered Lance worker 16 jobs and 4 slots
+    template: templates/worker-deployment.yaml
+    values:
+      - values/lance-worker.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value: ["--concurrency", "16"]
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: INGEST_PREPARE_SLOTS
+            value: "4"
+
+  - it: applies the Lance defaults to the fast tier only
+    template: templates/worker-deployment.yaml
+    values:
+      - values/lance-worker.yaml
+    set:
+      ingest.worker.tiers:
+        - name: fast
+        - name: structured
+        - name: ocr
+    asserts:
+      - hasDocuments:
+          count: 3
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value: ["--tier", "fast", "--concurrency", "16"]
+        documentIndex: 0
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: INGEST_PREPARE_SLOTS
+            value: "4"
+        documentIndex: 0
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value: ["--tier", "structured"]
+        documentIndex: 1
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: INGEST_PREPARE_SLOTS
+          any: true
+        documentIndex: 1
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value: ["--tier", "ocr"]
+        documentIndex: 2
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: INGEST_PREPARE_SLOTS
+          any: true
+        documentIndex: 2
+
+  # --- AC-3: operator values win -------------------------------------------------
+  - it: uses both operator values as given
+    template: templates/worker-deployment.yaml
+    values:
+      - values/lance-worker.yaml
+    set:
+      ingest.worker.concurrency: "6"
+      ingest.worker.prepareSlots: "3"
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value: ["--concurrency", "6"]
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: INGEST_PREPARE_SLOTS
+            value: "3"
+
+  - it: clamps the Lance slot default to an operator concurrency below 4
+    template: templates/worker-deployment.yaml
+    values:
+      - values/lance-worker.yaml
+    set:
+      ingest.worker.concurrency: "2"
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value: ["--concurrency", "2"]
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: INGEST_PREPARE_SLOTS
+            value: "2"
+
+  - it: keeps the Lance concurrency default when only slots are set
+    template: templates/worker-deployment.yaml
+    values:
+      - values/lance-worker.yaml
+    set:
+      ingest.worker.prepareSlots: "2"
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value: ["--concurrency", "16"]
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: INGEST_PREPARE_SLOTS
+            value: "2"
+
+  - it: prefers a tier value over ingest.worker, and ingest.worker over the Lance default
+    template: templates/worker-deployment.yaml
+    values:
+      - values/lance-worker.yaml
+    set:
+      ingest.worker.concurrency: "8"
+      ingest.worker.prepareSlots: "5"
+      ingest.worker.tiers:
+        - name: fast
+          concurrency: "3"
+          prepareSlots: "1"
+        - name: structured
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value: ["--tier", "fast", "--concurrency", "3"]
+        documentIndex: 0
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: INGEST_PREPARE_SLOTS
+            value: "1"
+        documentIndex: 0
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value: ["--tier", "structured", "--concurrency", "8"]
+        documentIndex: 1
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: INGEST_PREPARE_SLOTS
+            value: "5"
+        documentIndex: 1
+
+  - it: leaves exactly one INGEST_PREPARE_SLOTS when the operator sets it in extraEnv
+    template: templates/worker-deployment.yaml
+    values:
+      - values/lance-worker.yaml
+    set:
+      ingest.worker.extraEnv:
+        - name: INGEST_PREPARE_SLOTS
+          value: "7"
+    asserts:
+      # The chart's own default entry ("4") must not be there next to it.
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: INGEST_PREPARE_SLOTS
+            value: "4"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: INGEST_PREPARE_SLOTS
+            value: "7"
+
+  # --- AC-4: never more slots than jobs ------------------------------------------
+  - it: fails when a tier's slots exceed its concurrency
+    template: templates/worker-deployment.yaml
+    set:
+      ingest.worker.tiers:
+        - name: fast
+          concurrency: "4"
+          prepareSlots: "8"
+    asserts:
+      - failedTemplate:
+          errorPattern: 'tier "fast": prepareSlots 8 exceeds the worker.s 4 concurrent jobs'
+
+  - it: fails when slots exceed processorWorkers with no concurrency set
+    template: templates/worker-deployment.yaml
+    set:
+      semanticSearch.processorWorkers: 3
+      ingest.worker.tiers:
+        - name: structured
+          prepareSlots: "5"
+    asserts:
+      - failedTemplate:
+          errorPattern: 'tier "structured": prepareSlots 5 exceeds the worker.s 3 concurrent jobs'
+
+  # --- AC-5: Qdrant unchanged -----------------------------------------------------
+  - it: leaves Qdrant tier workers as before when no slots are set
+    template: templates/worker-deployment.yaml
+    set:
+      ingest.worker.tiers:
+        - name: fast
+        - name: ocr
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value: ["--tier", "fast"]
+        documentIndex: 0
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value: ["--tier", "ocr"]
+        documentIndex: 1
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: INGEST_PREPARE_SLOTS
+          any: true
+
+  - it: renders an operator prepareSlots on Qdrant
+    template: templates/worker-deployment.yaml
+    set:
+      ingest.worker.prepareSlots: "2"
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].args
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: INGEST_PREPARE_SLOTS
+            value: "2"
+
+  # --- AC-6 / AC-12: version guard ------------------------------------------------
+  - it: applies no Lance defaults to a 0.307.0 image
+    template: templates/worker-deployment.yaml
+    values:
+      - values/lance-worker.yaml
+    set:
+      image.tag: "0.307.0"
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].args
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: INGEST_PREPARE_SLOTS
+          any: true
+
+  - it: fails an operator prepareSlots on a 0.307.0 image, naming the minimum
+    template: templates/worker-deployment.yaml
+    values:
+      - values/lance-worker.yaml
+    set:
+      image.tag: "0.307.0"
+      ingest.worker.prepareSlots: "2"
+    asserts:
+      - failedTemplate:
+          errorPattern: "needs nextcloud-mcp-server 0\\.308\\.0 or later"
+
+  - it: applies the Lance defaults to a tag with a leading v
+    template: templates/worker-deployment.yaml
+    values:
+      - values/lance-worker.yaml
+    set:
+      image.tag: "v0.308.0"
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value: ["--concurrency", "16"]
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: INGEST_PREPARE_SLOTS
+            value: "4"
+
+  - it: treats a non-semver tag as new
+    template: templates/worker-deployment.yaml
+    values:
+      - values/lance-worker.yaml
+    set:
+      image.tag: "sha-abc1234"
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value: ["--concurrency", "16"]
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: INGEST_PREPARE_SLOTS
+            value: "4"
+
+  - it: judges a suffixed new tag by its release core
+    template: templates/worker-deployment.yaml
+    values:
+      - values/lance-worker.yaml
+    set:
+      image.tag: "v0.308.0-p1.2.3"
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value: ["--concurrency", "16"]
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: INGEST_PREPARE_SLOTS
+            value: "4"
+
+  - it: renders an operator prepareSlots with a suffixed new tag
+    template: templates/worker-deployment.yaml
+    values:
+      - values/lance-worker.yaml
+    set:
+      image.tag: "v0.308.0-p1.2.3"
+      ingest.worker.prepareSlots: "6"
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: INGEST_PREPARE_SLOTS
+            value: "6"
+
+  - it: applies no Lance defaults to a suffixed old tag
+    template: templates/worker-deployment.yaml
+    values:
+      - values/lance-worker.yaml
+    set:
+      image.tag: "v0.307.0-p1.2.3"
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].args
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: INGEST_PREPARE_SLOTS
+          any: true
+
+  - it: fails an operator prepareSlots on a suffixed old tag, naming the minimum
+    template: templates/worker-deployment.yaml
+    values:
+      - values/lance-worker.yaml
+    set:
+      image.tag: "v0.307.0-p1.2.3"
+      ingest.worker.prepareSlots: "2"
+    asserts:
+      - failedTemplate:
+          errorPattern: "needs nextcloud-mcp-server 0\\.308\\.0 or later"

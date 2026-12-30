@@ -809,9 +809,57 @@ ingest:
     # ScaledObject targeting the "<release>-worker" Deployment (handled by the
     # platform layer) and KEDA manages replicas instead.
     replicaCount: 1
-    # Max concurrent jobs per worker (CLI -c). Empty → the server default
-    # (VECTOR_SYNC_PROCESSOR_WORKERS).
+    # Max concurrent jobs per worker (CLI --concurrency). Empty → the server
+    # default (VECTOR_SYNC_PROCESSOR_WORKERS, i.e. semanticSearch.processorWorkers),
+    # except for the Lance defaults below. Set concurrency here (or per tier):
+    # the chart does not read settings.content or VECTOR_SYNC_*_CONCURRENCY in
+    # extraEnv, and the CLI --concurrency the chart passes beats
+    # VECTOR_SYNC_FAST_CONCURRENCY / VECTOR_SYNC_STRUCTURED_CONCURRENCY.
+    #
+    # Lance defaults (Deck #2892): with vectorStore.backend=lance and a server
+    # image of 0.308.0 or later, the untiered worker and the `fast` tier get
+    # concurrency 16 and prepareSlots min(4, concurrency) when the operator sets
+    # none. Batched Lance writes make many concurrent jobs pay off, while the
+    # prepare slots keep fetch/chunk/embed work bounded. The `structured` and
+    # `ocr` tiers keep the server default: their preparation (parsing up to
+    # documentPipeline.parseTimeoutSeconds behind parseProcessSlots, or a
+    # minutes-long OCR call) is the bottleneck, so many jobs queued for few
+    # slots would hit INGEST_PREPARE_WAIT_SECONDS and be deferred again and
+    # again, each deferral using up the job's transient-retry budget.
     concurrency: ""
+    # Documents a worker process prepares (fetch, chunk, embed) at once,
+    # rendered as env INGEST_PREPARE_SLOTS on the worker container. Empty → none
+    # rendered (no limit beyond concurrency), except for the Lance defaults
+    # above. Works on every backend. An INGEST_PREPARE_SLOTS entry in extraEnv
+    # or ingest.worker.extraEnv counts as yours and the chart renders none.
+    # Rendering fails when it exceeds the worker's jobs (concurrency, else
+    # semanticSearch.processorWorkers).
+    #
+    # Needs server 0.308.0 or later, judged from the image tag's release core:
+    # a leading `v` and any `-…`/`+…` suffix are ignored (v0.308.0-p1 counts as
+    # 0.308.0); a tag without one (a digest or branch tag) counts as new. Older
+    # servers ignore the variable silently, so setting it with an older tag
+    # fails rendering and the Lance defaults are not applied.
+    #
+    # Choosing jobs J and slots P (one worker process):
+    #   M ≈ M_base + P·m_prep + S·m_parse + Q·r + J·m_doc
+    #   - P·m_prep: documents being fetched/chunked/embedded;
+    #   - S·m_parse: documentPipeline.parseProcessSlots parse subprocesses,
+    #     each capped at parseMemLimitMb (independent of J and P);
+    #   - Q·r: the Lance writer queue, at most LANCE_WRITE_QUEUE_MAX_ROWS (5000)
+    #     rows of about 31 KB (768 dims) to 39 KB (1024 dims), ≈ 150-195 MB;
+    #   - J·m_doc: built points waiting for their commit (≈ 0.8 MB for a
+    #     20-chunk PDF, ≈ 39 MB for a 1000-chunk document).
+    # 16/4 is sized for the 1Gi default limit. For workers with a memory limit
+    # of at least 2.5Gi, concurrency "32" with prepareSlots "8" is the tested
+    # setting.
+    #
+    # Startup rule (server-side): INGEST_PREPARE_WAIT_SECONDS (600; counted only
+    # when slots are set) + 2 × LANCE_WRITE_MAX_WAIT (10s; Lance only) must not
+    # exceed INGEST_DOING_MAX_SECONDS (1800) / 2. The chart sets none of these
+    # (620 ≤ 900); keep the rule when you change them via settings.content,
+    # extraEnv or vectorStore.lance.settings.
+    prepareSlots: ""
     # Additional environment variables for the ingest-worker Pods ONLY
     # (appended after the shared extraEnv). The API-only counterpart is the
     # top-level `extraEnvApi`.
@@ -846,7 +894,10 @@ ingest:
     #                  Deployment name suffix and the `worker --tier` argument.
     #   - replicaCount (optional) — static floor (KEDA owns it once a ScaledObject
     #                  targets the Deployment); defaults to worker.replicaCount.
-    #   - concurrency  (optional) — per-tier CLI -c; defaults to worker.concurrency.
+    #   - concurrency  (optional) — per-tier CLI -c; defaults to worker.concurrency,
+    #                  then the Lance default (fast tier only, see above).
+    #   - prepareSlots (optional) — per-tier INGEST_PREPARE_SLOTS; defaults to
+    #                  worker.prepareSlots, then the Lance default (fast only).
     #   - resources    (optional) — per-tier requests/limits; defaults to
     #                  worker.resources. Size per tier: fast is CPU-light,
     #                  structured (docling, later) wants more memory, ocr is
