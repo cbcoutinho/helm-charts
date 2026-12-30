@@ -14,6 +14,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Configurable resource limits
 - Grafana dashboard annotations
 
+## nextcloud-mcp-server-0.108.0 (2026-12-30)
+
+### Feat
+
+- **nextcloud-mcp-server**: choose Qdrant or Lance as the vector store
+
 ## nextcloud-mcp-server-0.107.30 (2026-12-29)
 
 ## nextcloud-mcp-server-0.107.29 (2026-12-29)
