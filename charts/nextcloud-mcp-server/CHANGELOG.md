@@ -14,6 +14,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Configurable resource limits
 - Grafana dashboard annotations
 
+## nextcloud-mcp-server-0.110.0 (2026-12-30)
+
+### Feat
+
+- **nextcloud-mcp-server**: add opt-in apiSelectorComponent for the API Deployment selector
+
 ## nextcloud-mcp-server-0.109.3 (2026-12-30)
 
 ### Fix
