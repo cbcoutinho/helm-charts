@@ -22,7 +22,7 @@ spec:
       protocol: TCP
       name: metrics
     {{- end }}
-    {{- if eq .Values.qdrant.mode "sidecar" }}
+    {{- if eq (include "nextcloud-mcp-server.qdrantMode" .) "sidecar" }}
     - port: 6333
       targetPort: qdrant-http
       protocol: TCP

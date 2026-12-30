@@ -1064,6 +1064,66 @@ documentPipeline:
     # server v0.218.0 or later.
     images: false
 
+# Vector store: where the search index lives.
+# - qdrant: a Qdrant database, configured under `qdrant` below (default)
+# - lance:  Lance tables in S3-compatible object storage or in a local folder,
+#           configured under `vectorStore.lance`. Needs a server v0.290.0 or
+#           later; `commit: postgres` needs v0.298.0 or later.
+#
+# Changing the backend does NOT move an existing index. The server starts with an
+# empty one and indexes every document again.
+vectorStore:
+  backend: "qdrant"
+
+  # Only used when backend is "lance".
+  lance:
+    # Required (LANCE_TABLE_URI): "s3://bucket/prefix", or a local folder. The
+    # table is <tableUri>/<qdrant.collection>.lance. A folder under /app/data uses
+    # the data volume (see dataStorage) and works for a single pod only.
+    tableUri: ""
+    # How commits are made safe (LANCE_COMMIT): "auto", "conditional" or
+    # "postgres". Empty: the server's default (auto). Storage without conditional
+    # writes needs "postgres".
+    commit: ""
+    # PostgreSQL database of the "postgres" commit method
+    # (LANCE_VERSION_STORE_DSN). Empty: the server uses its own `database`.
+    versionStore:
+      existingSecret: ""
+      secretKey: "dsn"
+
+    # Used only with an s3:// table.
+    s3:
+      # Endpoint of S3-compatible storage, e.g. "https://s3.example.com".
+      # Empty: AWS S3.
+      endpoint: ""
+      region: ""
+      pathStyle: false
+      # Send unsigned request bodies (LANCE_S3_UNSIGNED_PAYLOAD)
+      unsignedPayload: false
+      # Login, one of:
+      # 1. fixed keys from an existing Secret
+      existingSecret: ""
+      accessKeyIdKey: "access-key-id"
+      secretAccessKeyKey: "secret-access-key"
+      # 2. web identity: a token file, mounted with `volumes` / `volumeMounts`, is
+      #    exchanged for short-lived credentials. These are the standard AWS_*
+      #    variables, so other AWS clients in the server read them too.
+      webIdentity:
+        roleArn: ""
+        tokenFile: ""
+        # Empty: AWS STS
+        stsEndpoint: ""
+      # 3. neither: the standard AWS credential chain
+
+    # Any other LANCE_* setting by its environment variable name. A map, so
+    # values files can each add their own. What is not set here keeps the server's
+    # default. See the server's docs/configuration.md. Raise the index cache
+    # together with the pod's memory limit.
+    settings: {}
+      # LANCE_INDEX_CACHE_SIZE_BYTES: 1073741824
+      # LANCE_NPROBES: 20
+      # LANCE_SEARCH_CANDIDATES: 80
+
 # Qdrant Vector Database Configuration
 # Four deployment modes available:
 # 1. Local In-Memory: Fast, ephemeral, zero-config (mode: "memory")

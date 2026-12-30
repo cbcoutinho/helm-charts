@@ -125,7 +125,7 @@ spec:
             {{- with .Values.volumeMounts }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
-        {{- if eq .Values.qdrant.mode "sidecar" }}
+        {{- if eq (include "nextcloud-mcp-server.qdrantMode" .) "sidecar" }}
         - name: qdrant
           image: "{{ .Values.qdrant.sidecar.image.repository }}:{{ .Values.qdrant.sidecar.image.tag }}"
           imagePullPolicy: {{ .Values.qdrant.sidecar.image.pullPolicy }}
@@ -171,7 +171,7 @@ spec:
         {{- else }}
           emptyDir: {}
         {{- end }}
-        {{- if eq .Values.qdrant.mode "sidecar" }}
+        {{- if eq (include "nextcloud-mcp-server.qdrantMode" .) "sidecar" }}
         - name: qdrant-snapshots
           emptyDir: {}
         {{- end }}

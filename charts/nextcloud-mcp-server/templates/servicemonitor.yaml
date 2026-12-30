@@ -33,7 +33,7 @@ spec:
         # Add service label
         - sourceLabels: [__meta_kubernetes_service_name]
           targetLabel: service
-    {{- if eq .Values.qdrant.mode "sidecar" }}
+    {{- if eq (include "nextcloud-mcp-server.qdrantMode" .) "sidecar" }}
     - port: qdrant-metrics
       path: /metrics
       interval: {{ .Values.serviceMonitor.interval }}
