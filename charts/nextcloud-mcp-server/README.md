@@ -371,7 +371,7 @@ vectorStore:
 | `vectorStore.lance.s3.pathStyle` | Path-style addressing, as MinIO usually needs | `false` |
 | `vectorStore.lance.s3.unsignedPayload` | Send unsigned request bodies | `false` |
 | `vectorStore.lance.s3.existingSecret` | Secret with fixed keys, under `accessKeyIdKey` and `secretAccessKeyKey` | `""` |
-| `vectorStore.lance.s3.webIdentity.roleArn` / `.tokenFile` / `.stsEndpoint` | Login with a mounted token file instead of fixed keys. Sets the standard `AWS_*` variables | `""` |
+| `vectorStore.lance.s3.webIdentity.roleArn` / `.tokenFile` / `.stsEndpoint` | Login with a mounted token file instead of fixed keys. Sets the standard `AWS_*` variables and turns the instance metadata lookup off | `""` |
 | `vectorStore.lance.settings` | Any other `LANCE_*` setting, by its environment variable name | `{}` |
 | `vectorStore.lance.maintenanceJob.enabled` | Maintain the table in a daily CronJob instead of inside the server, for ingest workers that scale to zero. Turns the schedule in the server off. Needs a server v0.299.0 or later and an `s3://` table or a folder that several pods can mount, and `database.url` or `database.existingSecret` | `false` |
 | `vectorStore.lance.maintenanceJob.schedule` | Cron schedule. Spread the times when many releases share a cluster | `30 3 * * *` |
