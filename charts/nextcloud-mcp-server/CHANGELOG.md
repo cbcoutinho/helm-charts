@@ -1,4 +1,13 @@
-# Changelog - Helm Chart
+# Changelog
+
+## [0.111.1](https://github.com/cbcoutinho/helm-charts/compare/nextcloud-mcp-server-0.111.0...nextcloud-mcp-server-0.111.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* **helm:** update ghcr.io/cbcoutinho/nextcloud-mcp-server docker tag to v0.311.0 ([#367](https://github.com/cbcoutinho/helm-charts/issues/367)) ([1ef368d](https://github.com/cbcoutinho/helm-charts/commit/1ef368d7800791e105f6f244143068365351d8b5))
+
+## Changelog - Helm Chart
 
 All notable changes to the Helm chart will be documented in this file.
 
