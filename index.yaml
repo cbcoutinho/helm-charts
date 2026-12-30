@@ -3,6 +3,53 @@ entries:
   nextcloud-mcp-server:
   - annotations:
       artifacthub.io/changes: |
+        - kind: fixed
+          description: "update ghcr.io/cbcoutinho/nextcloud-mcp-server docker tag to v0.311.0 (#367)"
+        - kind: changed
+          description: "PRs are squash-merged, so the PR title drives the release"
+      grafana_dashboard: "true"
+      grafana_dashboard_folder: Nextcloud MCP
+    apiVersion: v2
+    appVersion: 0.311.0
+    created: "2026-12-30T22:29:39.679987739Z"
+    dependencies:
+    - condition: qdrant.networkMode.deploySubchart
+      name: qdrant
+      repository: https://qdrant.github.io/qdrant-helm
+      version: 1.21.0
+    - condition: ollama.enabled
+      name: ollama
+      repository: https://otwld.github.io/ollama-helm
+      version: 1.99.0
+    description: A Helm chart for deploying Nextcloud MCP Server - enables AI assistants
+      to interact with Nextcloud
+    digest: 5799e1c2343254ec2ca7bfc2a942c688b072fe0ff36326ceff8c9d6a3e04e997
+    home: https://github.com/cbcoutinho/nextcloud-mcp-server
+    icon: https://raw.githubusercontent.com/nextcloud/server/master/core/img/logo/logo.svg
+    keywords:
+    - nextcloud
+    - mcp
+    - model-context-protocol
+    - llm
+    - ai
+    - claude
+    - webdav
+    - caldav
+    - carddav
+    - helm
+    kubeVersion: '>=1.21.0-0'
+    maintainers:
+    - email: chris@coutinho.io
+      name: Chris Coutinho
+    name: nextcloud-mcp-server
+    sources:
+    - https://github.com/cbcoutinho/nextcloud-mcp-server
+    type: application
+    urls:
+    - https://github.com/cbcoutinho/helm-charts/releases/download/nextcloud-mcp-server-0.111.1/nextcloud-mcp-server-0.111.1.tgz
+    version: 0.111.1
+  - annotations:
+      artifacthub.io/changes: |
         - kind: added
           description: "add ingest worker prepareSlots with Lance defaults"
       grafana_dashboard: "true"
@@ -11773,4 +11820,4 @@ entries:
     urls:
     - https://github.com/cbcoutinho/helm-charts/releases/download/nextcloud-mcp-server-0.59.1/nextcloud-mcp-server-0.59.1.tgz
     version: 0.59.1
-generated: "2026-12-30T20:50:28.203137705Z"
+generated: "2026-12-30T22:29:39.68055851Z"
