@@ -125,10 +125,27 @@ jobs:
             echo "charts=$BUMPED_CHARTS" >> $GITHUB_OUTPUT
           fi
 
+      # main is pushed as the astrolabe-cloud-releaser GitHub App, which the
+      # default-branch ruleset lets through; GITHUB_TOKEN can't be a bypass actor.
+      # Tags stay on GITHUB_TOKEN, so they don't fire helm-release.yml's tag
+      # trigger: the release job below already calls it.
+      - name: Mint release App token
+        if: steps.bump.outputs.bumped == 'true'
+        id: app-token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ secrets.RELEASER_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASER_PRIVATE_KEY }}
+
       - name: Push changes and tags
         if: steps.bump.outputs.bumped == 'true'
+        env:
+          APP_TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
-          git push
+          # The empty extraheader drops checkout's persisted GITHUB_TOKEN for this
+          # one push, so the App token in the URL is the credential that's used.
+          git -c http.https://github.com/.extraheader= \
+            push "https://x-access-token:${APP_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/main
           git push --tags
           echo "Pushed tags for charts:${{ steps.bump.outputs.charts }}"
 
