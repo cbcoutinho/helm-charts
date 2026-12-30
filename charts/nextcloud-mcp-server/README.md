@@ -122,7 +122,7 @@ The `/app/data` directory is used for application data (token databases, Qdrant 
 
 | Parameter | Description | Default |
 |-----------|-------------|---------|
-| `dataStorage.enabled` | Enable persistent storage for `/app/data` |or a folder that several pods can mount, and `database.url` or `database.existingSecret` | `false` |
+| `dataStorage.enabled` | Enable persistent storage for `/app/data` | `false` |
 | `dataStorage.size` | Size of data storage PVC | `1Gi` |
 | `dataStorage.storageClass` | Storage class (leave empty for default) | `""` |
 | `dataStorage.accessMode` | Access mode | `ReadWriteOnce` |
@@ -373,7 +373,7 @@ vectorStore:
 | `vectorStore.lance.s3.existingSecret` | Secret with fixed keys, under `accessKeyIdKey` and `secretAccessKeyKey` | `""` |
 | `vectorStore.lance.s3.webIdentity.roleArn` / `.tokenFile` / `.stsEndpoint` | Login with a mounted token file instead of fixed keys. Sets the standard `AWS_*` variables | `""` |
 | `vectorStore.lance.settings` | Any other `LANCE_*` setting, by its environment variable name | `{}` |
-| `vectorStore.lance.maintenanceJob.enabled` | Maintain the table in a daily CronJob instead of inside the server, for ingest workers that scale to zero. Turns the schedule in the server off. Needs a server v0.299.0 or later and an `s3://` table or a folder that several pods can mount | `false` |
+| `vectorStore.lance.maintenanceJob.enabled` | Maintain the table in a daily CronJob instead of inside the server, for ingest workers that scale to zero. Turns the schedule in the server off. Needs a server v0.299.0 or later and an `s3://` table or a folder that several pods can mount, and `database.url` or `database.existingSecret` | `false` |
 | `vectorStore.lance.maintenanceJob.schedule` | Cron schedule. Spread the times when many releases share a cluster | `30 3 * * *` |
 | `vectorStore.lance.maintenanceJob.activeDeadlineSeconds` / `.resources` | Time limit and resources of a run. The memory limit must leave room for the index cache | `3600` / see `values.yaml` |
 
