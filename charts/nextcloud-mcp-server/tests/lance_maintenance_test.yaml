@@ -1,0 +1,169 @@
+suite: Lance maintenance job
+templates:
+  - templates/lance-maintenance-cronjob.yaml
+  - templates/deployment.yaml
+  - templates/worker-deployment.yaml
+  # Not asserted on; the Deployments include them for checksum annotations.
+  - templates/settings-configmap.yaml
+  - templates/secret.yaml
+
+tests:
+  - it: is off by default, and leaves the schedule in the server alone
+    set:
+      vectorStore.backend: lance
+      vectorStore.lance.tableUri: s3://bucket/index
+      ingest.splitWorker: true
+    asserts:
+      - hasDocuments: {count: 0}
+        template: templates/lance-maintenance-cronjob.yaml
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name=="LANCE_MAINTENANCE_INTERVAL")]
+        templates:
+          - templates/deployment.yaml
+          - templates/worker-deployment.yaml
+
+  - it: does nothing on Qdrant, so shared values can leave it on
+    set:
+      vectorStore.lance.maintenanceJob.enabled: true
+    asserts:
+      - hasDocuments: {count: 0}
+        template: templates/lance-maintenance-cronjob.yaml
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name=="LANCE_MAINTENANCE_INTERVAL")]
+        template: templates/deployment.yaml
+
+  - it: turns the schedule in the API pod and the workers off
+    set: &job
+      vectorStore.backend: lance
+      vectorStore.lance.tableUri: s3://bucket/index
+      vectorStore.lance.commit: postgres
+      vectorStore.lance.s3.endpoint: https://s3.example.com
+      vectorStore.lance.s3.webIdentity.roleArn: arn:aws:iam::000000000000:role/x
+      vectorStore.lance.s3.webIdentity.tokenFile: /var/run/secrets/login/token
+      vectorStore.lance.maintenanceJob.enabled: true
+      database.existingSecret: db
+      qdrant.collection: docs
+      ingest.splitWorker: true
+      ingest.worker.tolerations: [{key: dedicated, operator: Exists}]
+      extraEnv: [{name: EXTRA, value: "1"}]
+      extraEnvFrom: [{configMapRef: {name: shared-env}}]
+      podLabels: {team: search}
+      volumes: [{name: login, emptyDir: {}}]
+      volumeMounts: [{name: login, mountPath: /var/run/secrets/login}]
+    templates:
+      - templates/deployment.yaml
+      - templates/worker-deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: LANCE_MAINTENANCE_INTERVAL, value: "0"}
+          count: 1
+
+  - it: runs the command daily, one at a time, without retries
+    set: *job
+    template: templates/lance-maintenance-cronjob.yaml
+    asserts:
+      - isKind: {of: CronJob}
+      - equal: {path: spec.schedule, value: "30 3 * * *"}
+      - equal: {path: spec.concurrencyPolicy, value: Forbid}
+      - equal: {path: spec.jobTemplate.spec.backoffLimit, value: 0}
+      - equal: {path: spec.jobTemplate.spec.activeDeadlineSeconds, value: 3600}
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].command
+          value: [nextcloud-mcp-server, vector-store, maintain]
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].resources.limits.memory
+          value: 1536Mi
+
+  - it: gets the store, database, login and extra settings of the worker
+    set: *job
+    template: templates/lance-maintenance-cronjob.yaml
+    asserts:
+      - contains:
+          path: &env spec.jobTemplate.spec.template.spec.containers[0].env
+          content: {name: VECTOR_BACKEND, value: lance}
+      - contains: {path: *env, content: {name: LANCE_TABLE_URI, value: "s3://bucket/index"}}
+      - contains: {path: *env, content: {name: LANCE_COMMIT, value: postgres}}
+      - contains: {path: *env, content: {name: LANCE_ENDPOINT, value: "https://s3.example.com"}}
+      - contains: {path: *env, content: {name: AWS_WEB_IDENTITY_TOKEN_FILE, value: /var/run/secrets/login/token}}
+      - contains: {path: *env, content: {name: QDRANT_COLLECTION, value: docs}}
+      - contains: {path: *env, content: {name: EXTRA, value: "1"}}
+      - contains:
+          path: *env
+          content: {name: DATABASE_URL, valueFrom: {secretKeyRef: {name: db, key: DATABASE_URL}}}
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].envFrom
+          value: [{configMapRef: {name: shared-env}}]
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].volumeMounts
+          content: {name: login, mountPath: /var/run/secrets/login}
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.volumes
+          content: {name: login, emptyDir: {}}
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.tolerations
+          value: [{key: dedicated, operator: Exists}]
+
+  - it: has labels that network policies can select and that no Service selects
+    set: *job
+    template: templates/lance-maintenance-cronjob.yaml
+    asserts:
+      - isSubset:
+          path: spec.jobTemplate.spec.template.metadata.labels
+          content:
+            app.kubernetes.io/name: nextcloud-mcp-server
+            app.kubernetes.io/instance: RELEASE-NAME
+            app.kubernetes.io/component: lance-maintenance
+            team: search
+
+  - it: keeps the name within the 52 characters of a CronJob
+    set:
+      <<: *job
+      fullnameOverride: a-release-name-that-is-longer-than-thirty-four-characters
+    template: templates/lance-maintenance-cronjob.yaml
+    asserts:
+      - matchRegex: {path: metadata.name, pattern: "^[a-z0-9-]{1,34}-lance-maintenance$"}
+
+  - it: takes a schedule, a time limit and resources
+    set:
+      <<: *job
+      vectorStore.lance.maintenanceJob.schedule: "7 14 * * *"
+      vectorStore.lance.maintenanceJob.activeDeadlineSeconds: 7200
+      vectorStore.lance.maintenanceJob.resources.limits.memory: 4Gi
+    template: templates/lance-maintenance-cronjob.yaml
+    asserts:
+      - equal: {path: spec.schedule, value: "7 14 * * *"}
+      - equal: {path: spec.jobTemplate.spec.activeDeadlineSeconds, value: 7200}
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].resources.limits.memory
+          value: 4Gi
+
+  - it: refuses a table on the data volume
+    set:
+      vectorStore.backend: lance
+      vectorStore.lance.tableUri: /app/data/lance
+      vectorStore.lance.maintenanceJob.enabled: true
+      database.existingSecret: db
+    template: templates/lance-maintenance-cronjob.yaml
+    asserts:
+      - failedTemplate: {errorPattern: "only one pod can use"}
+
+  - it: refuses to run without the server's database
+    set:
+      vectorStore.backend: lance
+      vectorStore.lance.tableUri: s3://bucket/index
+      vectorStore.lance.maintenanceJob.enabled: true
+    template: templates/lance-maintenance-cronjob.yaml
+    asserts:
+      - failedTemplate: {errorPattern: "needs the same database as the server"}
+
+  - it: refuses an interval next to the job
+    set:
+      vectorStore.backend: lance
+      vectorStore.lance.tableUri: s3://bucket/index
+      vectorStore.lance.maintenanceJob.enabled: true
+      database.existingSecret: db
+      vectorStore.lance.settings.LANCE_MAINTENANCE_INTERVAL: 12h
+    template: templates/lance-maintenance-cronjob.yaml
+    asserts:
+      - failedTemplate: {errorPattern: "LANCE_MAINTENANCE_INTERVAL has no effect"}

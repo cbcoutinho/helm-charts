@@ -1,0 +1,98 @@
+{{- if eq (include "nextcloud-mcp-server.lanceMaintenanceJob" .) "true" }}
+{{- $job := .Values.vectorStore.lance.maintenanceJob }}
+{{- $w := .Values.ingest.worker }}
+# Lance maintenance outside the server: the API pod and the workers get
+# LANCE_MAINTENANCE_INTERVAL=0 (see lanceEnv in _helpers.tpl).
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "nextcloud-mcp-server.fullname" . | trunc 34 | trimSuffix "-" }}-lance-maintenance
+  labels:
+    {{- include "nextcloud-mcp-server.labels" . | nindent 4 }}
+    app.kubernetes.io/component: lance-maintenance
+spec:
+  schedule: {{ required "vectorStore.lance.maintenanceJob.schedule must be set" $job.schedule | quote }}
+  concurrencyPolicy: Forbid
+  # A start missed by more than an hour waits for the next day.
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      activeDeadlineSeconds: {{ int64 $job.activeDeadlineSeconds }}
+      # No retry: a crashed run keeps its claim on the table for 15 minutes, so a
+      # retry would skip the table and report success.
+      backoffLimit: 0
+      template:
+        metadata:
+          {{- with .Values.podAnnotations }}
+          annotations:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          labels:
+            {{- include "nextcloud-mcp-server.labels" . | nindent 12 }}
+            app.kubernetes.io/component: lance-maintenance
+            {{- with .Values.podLabels }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+        spec:
+          restartPolicy: Never
+          {{- with .Values.imagePullSecrets }}
+          imagePullSecrets:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          serviceAccountName: {{ include "nextcloud-mcp-server.serviceAccountName" . }}
+          automountServiceAccountToken: {{ .Values.serviceAccount.automount }}
+          securityContext:
+            {{- toYaml .Values.podSecurityContext | nindent 12 }}
+          {{- with .Values.initContainers }}
+          initContainers:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          containers:
+            - name: lance-maintenance
+              securityContext:
+                {{- toYaml .Values.securityContext | nindent 16 }}
+              image: "{{ .Values.image.repository }}:{{ include "nextcloud-mcp-server.imageTag" . }}"
+              imagePullPolicy: {{ .Values.image.pullPolicy }}
+              command: ["nextcloud-mcp-server", "vector-store", "maintain"]
+              env:
+{{- include "nextcloud-mcp-server.containerEnv" . | indent 4 }}
+              {{- with .Values.extraEnvFrom }}
+              envFrom:
+                {{- toYaml . | nindent 16 }}
+              {{- end }}
+              resources:
+                {{- toYaml $job.resources | nindent 16 }}
+              volumeMounts:
+                - name: tmp
+                  mountPath: /tmp
+                - name: data-storage
+                  mountPath: /app/data
+                {{- include "nextcloud-mcp-server.settingsVolumeMount" . | nindent 16 }}
+                {{- with .Values.volumeMounts }}
+                {{- toYaml . | nindent 16 }}
+                {{- end }}
+          volumes:
+            {{- include "nextcloud-mcp-server.spoolVolume" . | nindent 12 }}
+            # Only a writable mount for the read-only rootfs, as on the worker.
+            - name: data-storage
+              emptyDir: {}
+            {{- include "nextcloud-mcp-server.settingsVolume" . | nindent 12 }}
+            {{- with .Values.volumes }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          # Placed like the ingest worker.
+          {{- with $w.nodeSelector }}
+          nodeSelector:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with $w.affinity }}
+          affinity:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with $w.tolerations }}
+          tolerations:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+{{- end }}
