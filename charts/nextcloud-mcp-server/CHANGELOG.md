@@ -14,6 +14,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Configurable resource limits
 - Grafana dashboard annotations
 
+## nextcloud-mcp-server-0.109.3 (2026-12-30)
+
+### Fix
+
+- **nextcloud-mcp-server**: skip the instance metadata lookup for Lance web identity (Deck #2838)
+
 ## nextcloud-mcp-server-0.109.2 (2026-12-30)
 
 ## nextcloud-mcp-server-0.109.1 (2026-12-30)
