@@ -27,7 +27,10 @@ jobs:
         # Pinned: an unpinned plugin install would silently change the meaning
         # of a required check. --verify=false because this plugin publishes no
         # provenance signature.
-        run: helm plugin install https://github.com/helm-unittest/helm-unittest --version v1.1.1 --verify=false
+        env:
+          # renovate: datasource=github-releases depName=helm-unittest/helm-unittest
+          HELM_UNITTEST_VERSION: v1.3.0
+        run: helm plugin install https://github.com/helm-unittest/helm-unittest --version "$HELM_UNITTEST_VERSION" --verify=false
 
       # Same repo-registration logic as helm-release.yml: `helm dependency build`
       # needs every Chart.yaml repository registered by name first, and a bare
