@@ -43,4 +43,7 @@ version/changelog churn lands with the release PR.
 - Commits follow Conventional Commits; the scope is optional (e.g.
   `feat(helm): ...` or `feat: ...`). Both are picked up by the changelog
   tooling.
+- PRs are squash-merged: the **PR title** becomes the commit and the changelog
+  entry, so give it the type with the largest effect in the PR (`feat` over
+  `fix` over `test`). A `BREAKING CHANGE:` footer counts from any commit in it.
 - Process YAML with `yq` (mikefarah/go-yq); see the scripts for examples.
