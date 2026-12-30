@@ -1124,6 +1124,29 @@ vectorStore:
       # LANCE_NPROBES: 20
       # LANCE_SEARCH_CANDIDATES: 80
 
+    # Maintain the table (compaction, index updates, removal of old versions and
+    # deleted text) in a daily CronJob instead of inside the server. Use it when
+    # the ingest workers scale to zero: an idle worker maintains nothing. It turns
+    # the schedule in the API pod and the workers off. Needs a server with
+    # `vector-store maintain` (v0.299.0 or later) and an s3:// table or a folder
+    # that several pods can mount, and `database` (the job and the server record
+    # their runs there). Does nothing when backend is "qdrant".
+    maintenanceJob:
+      enabled: false
+      # Spread the start times when many releases share a cluster or a bucket
+      schedule: "30 3 * * *"
+      # A run that takes longer is stopped; the next one carries on
+      activeDeadlineSeconds: 3600
+      # The job uses the same `settings` as the server, so its memory limit must
+      # also leave room for LANCE_INDEX_CACHE_SIZE_BYTES (server default 512 MiB)
+      resources:
+        requests:
+          cpu: 100m
+          memory: 512Mi
+        limits:
+          cpu: 1000m
+          memory: 1536Mi
+
 # Qdrant Vector Database Configuration
 # Four deployment modes available:
 # 1. Local In-Memory: Fast, ephemeral, zero-config (mode: "memory")

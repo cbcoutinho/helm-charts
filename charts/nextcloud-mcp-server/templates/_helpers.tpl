@@ -722,6 +722,14 @@ The local folder of the Lance table, or "" for Qdrant and for s3:// tables.
 {{- end }}
 
 {{/*
+"true" when the Lance maintenance CronJob is rendered. With Qdrant the switch does
+nothing, so shared values files can leave it on.
+*/}}
+{{- define "nextcloud-mcp-server.lanceMaintenanceJob" -}}
+{{- and (eq .Values.vectorStore.backend "lance") .Values.vectorStore.lance.maintenanceJob.enabled -}}
+{{- end }}
+
+{{/*
 Fail at render time on vector store values the server would refuse, or that
 would lose the index.
 */}}
@@ -754,10 +762,16 @@ would lose the index.
       {{- fail (printf "vectorStore.lance.settings.%s is not allowed: use it only for LANCE_* settings that have no value of their own under vectorStore.lance" $name) -}}
     {{- end -}}
   {{- end -}}
+  {{- if and $l.maintenanceJob.enabled (not .Values.database.url) (not .Values.database.existingSecret) -}}
+    {{- fail "vectorStore.lance.maintenanceJob needs the same database as the server: set database.url or database.existingSecret" -}}
+  {{- end -}}
+  {{- if and $l.maintenanceJob.enabled (hasKey $l.settings "LANCE_MAINTENANCE_INTERVAL") -}}
+    {{- fail "vectorStore.lance.settings.LANCE_MAINTENANCE_INTERVAL has no effect with maintenanceJob.enabled, which turns the schedule in the server off: remove one of the two" -}}
+  {{- end -}}
   {{- $path := include "nextcloud-mcp-server.lanceLocalPath" . -}}
   {{- if and $path (hasPrefix "/app/data/" (printf "%s/" $path)) -}}
-    {{- if or .Values.ingest.splitWorker .Values.autoscaling.enabled (gt (int .Values.replicaCount) 1) -}}
-      {{- fail "vectorStore.lance.tableUri is a folder on the data volume, which only one pod can use: with ingest.splitWorker, autoscaling or more than one replica, use an s3:// URI" -}}
+    {{- if or .Values.ingest.splitWorker .Values.autoscaling.enabled $l.maintenanceJob.enabled (gt (int .Values.replicaCount) 1) -}}
+      {{- fail "vectorStore.lance.tableUri is a folder on the data volume, which only one pod can use: with ingest.splitWorker, autoscaling, maintenanceJob or more than one replica, use an s3:// URI" -}}
     {{- end -}}
   {{- else if $path -}}
     {{- $covered := false -}}
@@ -774,7 +788,7 @@ would lose the index.
 {{- end }}
 
 {{/*
-Lance settings for the API pod and the workers.
+Lance settings for the API pod, the workers and the maintenance job.
 */}}
 {{- define "nextcloud-mcp-server.lanceEnv" -}}
 {{- $l := .Values.vectorStore.lance -}}
@@ -832,6 +846,11 @@ Lance settings for the API pod and the workers.
 - name: AWS_ENDPOINT_URL_STS
   value: {{ . | quote }}
 {{- end }}
+{{- end }}
+{{- if $l.maintenanceJob.enabled }}
+# The CronJob maintains the table, not the server
+- name: LANCE_MAINTENANCE_INTERVAL
+  value: "0"
 {{- end }}
 {{- range $name, $value := $l.settings }}
 {{- if not (kindIs "invalid" $value) }}
