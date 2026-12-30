@@ -311,12 +311,22 @@ procrastinate is **opt-in**. By default document processing runs in-process via 
 |-----------|-------------|---------|
 | `ingest.splitWorker` | Split ingest into a procrastinate queue + worker Deployment (opt-in; requires PostgreSQL). When `false`, processing stays in-process | `false` |
 | `ingest.worker.replicaCount` | Worker replicas (a floor; a KEDA ScaledObject may manage scale-to-zero) | `1` |
-| `ingest.worker.concurrency` | Max concurrent jobs per worker (empty → `VECTOR_SYNC_PROCESSOR_WORKERS`) | `""` |
-| `ingest.worker.resources` | Worker resource requests/limits | `{}` |
+| `ingest.worker.concurrency` | Max concurrent jobs per worker, passed as CLI `--concurrency` (beats `VECTOR_SYNC_*_CONCURRENCY`). Empty → `VECTOR_SYNC_PROCESSOR_WORKERS`, or `16` under the Lance defaults below. Per tier: `tiers[].concurrency` | `""` |
+| `ingest.worker.prepareSlots` | Documents prepared (fetched, chunked, embedded) at once per worker process, rendered as env `INGEST_PREPARE_SLOTS`. Empty → not rendered (no limit), or `min(4, concurrency)` under the Lance defaults. Must not exceed the worker's jobs. Needs server `0.308.0`+. Per tier: `tiers[].prepareSlots` | `""` |
+| `ingest.worker.resources` | Worker resource requests/limits | requests `100m`/`512Mi`, limits `1`/`1Gi` |
 | `ingest.worker.nodeSelector` | Worker node selector | `{}` |
 | `ingest.worker.tolerations` | Worker tolerations | `[]` |
 | `ingest.worker.affinity` | Worker affinity | `{}` |
 | `ingest.worker.extraEnv` | Extra env for the worker Pods only (appended after the shared `extraEnv`) | `[]` |
+
+**Worker job concurrency and prepare slots (Deck #2892):**
+
+- **Lance defaults.** With `vectorStore.backend: lance` and a server of `0.308.0` or later, the untiered worker and the `fast` tier get `--concurrency 16` and `INGEST_PREPARE_SLOTS=4` unless you set them. The `structured` and `ocr` tiers keep the server default: their preparation (parsing behind `documentPipeline.parseProcessSlots`, or a long OCR call) is the bottleneck, so many jobs waiting for few slots would exceed `INGEST_PREPARE_WAIT_SECONDS` and be deferred repeatedly, each deferral using up the job's transient-retry budget. Qdrant gets no defaults; an explicit `prepareSlots` is still rendered there.
+- **Your values win**, per tier first, then `ingest.worker.*`, then the Lance default. With only `concurrency` set, the Lance slot default is `min(4, concurrency)`. An `INGEST_PREPARE_SLOTS` entry in `extraEnv`/`ingest.worker.extraEnv` replaces the chart's own. Set concurrency through these values: the chart does not read `settings.content` or `VECTOR_SYNC_*_CONCURRENCY`, and the CLI `--concurrency` it passes beats those variables.
+- **Version.** The minimum version is read from the image tag's release core: a leading `v` and any `-…`/`+…` suffix are ignored (`v0.308.0-p1.2.3` counts as `0.308.0`); a tag without one (a digest or branch tag) counts as new. Older servers silently ignore `INGEST_PREPARE_SLOTS`, so the defaults are not applied there and an explicit `prepareSlots` fails rendering.
+- **Choosing jobs J and slots P.** Per worker process, `M ≈ M_base + P·m_prep + S·m_parse + Q·r + J·m_doc`: `P·m_prep` for documents being prepared, `S·m_parse` for the parse subprocesses (`parseProcessSlots` × up to `parseMemLimitMb`), `Q·r` for the Lance writer queue (at most 5000 rows of about 31 KB at 768 dimensions to 39 KB at 1024, ≈ 150-195 MB), and `J·m_doc` for built points waiting for their commit (≈ 0.8 MB for a 20-chunk PDF, ≈ 39 MB for a 1000-chunk document). 16/4 is sized for the default 1Gi limit; for workers with a memory limit of at least 2.5Gi, `concurrency: "32"` with `prepareSlots: "8"` is the tested setting.
+- **Startup rule.** The server refuses to start unless `INGEST_PREPARE_WAIT_SECONDS` (600, counted only when slots are set) + 2 × `LANCE_WRITE_MAX_WAIT` (10s, Lance only) ≤ `INGEST_DOING_MAX_SECONDS` (1800) / 2. The chart sets none of these; keep the rule when you change them via `settings.content`, `extraEnv` or `vectorStore.lance.settings`.
+- **Autoscaling.** Worker autoscaling is not part of this chart (its HPA targets the API only); apply a KEDA ScaledObject at the platform layer. If it scales on pending jobs per replica, use a target of at least the worker's job concurrency, so a replica is busy before the next one starts.
 
 **Per-role env scoping:** the two roles no longer receive identical env. The
 OAuth/OIDC *server* leg — `NEXTCLOUD_MCP_SERVER_URL`,

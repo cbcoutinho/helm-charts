@@ -1,0 +1,5 @@
+# Minimal Lance backend for the worker ingest-limit tests (Deck #2892).
+vectorStore:
+  backend: lance
+  lance:
+    tableUri: s3://bucket/index

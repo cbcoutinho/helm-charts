@@ -29,7 +29,10 @@ the pre-#324 single worker.
 {{- $w := .Values.ingest.worker }}
 {{- range $tier := ($w.tiers | default (list (dict))) }}
 {{- $name := $tier.name | default "" }}
-{{- $concurrency := $tier.concurrency | default $w.concurrency }}
+{{- /* Concurrency and INGEST_PREPARE_SLOTS, with the Lance defaults (Deck #2892). */ -}}
+{{- $limits := include "nextcloud-mcp-server.workerIngestLimits" (dict "root" $ "tier" $tier) | fromJson }}
+{{- $concurrency := $limits.concurrency }}
+{{- $prepareSlots := $limits.slots }}
 {{- $resources := $tier.resources | default $w.resources }}
 {{- /* `| default` treats 0 as empty, so a per-tier `replicaCount: 0` (the
        control plane's ResourceQuota-safe floor: let KEDA scale each fleet up
@@ -135,6 +138,12 @@ spec:
               value: "postgres"
             - name: MCP_ROLE
               value: "worker"
+            {{- if $prepareSlots }}
+            # Per-process cap on documents being fetched/chunked/embedded at
+            # once (Deck #2892). Per worker, so not in the shared settings file.
+            - name: INGEST_PREPARE_SLOTS
+              value: {{ $prepareSlots | quote }}
+            {{- end }}
             {{- with $w.extraEnv }}
             # Worker-only extra env (the shared .Values.extraEnv is already in
             # containerEnv above). Applies to every tier — a tier that needs its

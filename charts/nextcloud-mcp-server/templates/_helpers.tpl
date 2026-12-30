@@ -865,3 +865,73 @@ Lance settings for the API pod, the workers and the maintenance job.
 {{- end }}
 {{- end }}
 {{- end }}
+
+{{/*
+Minimum server release that understands INGEST_PREPARE_SLOTS (Deck #2892,
+nextcloud-mcp-server #2328). Older servers ignore the variable silently, so the
+Lance worker defaults only apply from this version on. Change it here only.
+*/}}
+{{- define "nextcloud-mcp-server.prepareSlotsMinVersion" -}}
+0.308.0
+{{- end }}
+
+{{/*
+"true" when the server image is at or above prepareSlotsMinVersion, else "".
+Only the release core of the tag counts: a leading `v` is stripped and anything
+after `<major>.<minor>.<patch>` (a `-…` or `+…` suffix) is ignored, because
+semver reads such a suffix as a pre-release that fails `>=` constraints. A tag
+with no release core (a digest or branch tag) counts as new.
+*/}}
+{{- define "nextcloud-mcp-server.supportsPrepareSlots" -}}
+{{- $tag := include "nextcloud-mcp-server.imageTag" . | toString | trimPrefix "v" }}
+{{- $core := regexFind "^[0-9]+\\.[0-9]+\\.[0-9]+" $tag }}
+{{- if or (not $core) (semverCompare (printf ">=%s" (include "nextcloud-mcp-server.prepareSlotsMinVersion" .)) $core) -}}
+true
+{{- end }}
+{{- end }}
+
+{{/*
+Effective ingest limits of one worker Deployment (Deck #2892). Takes
+(dict "root" $ "tier" $tier) and returns JSON {"concurrency": "", "slots": ""};
+an empty string means the chart renders nothing for it.
+
+- concurrency: the tier's value, then ingest.worker.concurrency, then (Lance,
+  server >= the minimum, untiered worker or `fast` tier only) 16.
+- slots (INGEST_PREPARE_SLOTS): the tier's prepareSlots, then
+  ingest.worker.prepareSlots, then the same Lance default min(4, jobs). Empty
+  when INGEST_PREPARE_SLOTS is already in extraEnv / ingest.worker.extraEnv
+  (the operator's entry wins, no duplicate env name).
+Fails when an operator-set prepareSlots exceeds the worker's effective jobs
+(the CLI concurrency, else semanticSearch.processorWorkers), or is set for a
+server below the minimum version.
+*/}}
+{{- define "nextcloud-mcp-server.workerIngestLimits" -}}
+{{- $root := .root }}
+{{- $tier := .tier | default dict }}
+{{- $w := $root.Values.ingest.worker }}
+{{- $name := $tier.name | default "" }}
+{{- $label := ternary "ingest worker" (printf "ingest worker tier %q" $name) (eq $name "") }}
+{{- $concurrency := $tier.concurrency | default $w.concurrency | default "" | toString }}
+{{- $opSlots := $tier.prepareSlots | default $w.prepareSlots | default "" | toString }}
+{{- $supported := include "nextcloud-mcp-server.supportsPrepareSlots" $root }}
+{{- $minVersion := include "nextcloud-mcp-server.prepareSlotsMinVersion" $root }}
+{{- $lanceDefaults := and (eq (toString $root.Values.vectorStore.backend) "lance") $supported (has $name (list "" "fast")) }}
+{{- if and (not $concurrency) $lanceDefaults }}{{- $concurrency = "16" }}{{- end }}
+{{- $jobs := int (default $root.Values.semanticSearch.processorWorkers $concurrency) }}
+{{- $slots := "" }}
+{{- if $opSlots }}
+  {{- if not $supported }}
+    {{- fail (printf "%s: prepareSlots needs nextcloud-mcp-server %s or later (image tag %q); older servers ignore INGEST_PREPARE_SLOTS" $label $minVersion (include "nextcloud-mcp-server.imageTag" $root)) }}
+  {{- end }}
+  {{- if gt (int $opSlots) $jobs }}
+    {{- fail (printf "%s: prepareSlots %s exceeds the worker's %d concurrent jobs; set prepareSlots <= concurrency" $label $opSlots $jobs) }}
+  {{- end }}
+  {{- $slots = $opSlots }}
+{{- else if $lanceDefaults }}
+  {{- $slots = toString (min 4 $jobs) }}
+{{- end }}
+{{- range (concat ($root.Values.extraEnv | default list) ($w.extraEnv | default list)) }}
+  {{- if and (kindIs "map" .) (eq (toString .name) "INGEST_PREPARE_SLOTS") }}{{- $slots = "" }}{{- end }}
+{{- end }}
+{{- dict "concurrency" $concurrency "slots" $slots | toJson }}
+{{- end }}
