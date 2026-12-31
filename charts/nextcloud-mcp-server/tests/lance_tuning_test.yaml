@@ -157,6 +157,20 @@ tests:
       - notExists:
           path: spec.template.spec.containers[0].env[?(@.name=="LANCE_INDEX_CACHE_SIZE_BYTES")]
 
+  - it: renders named values next to other entries of the settings map
+    template: templates/deployment.yaml
+    set:
+      <<: *lance
+      vectorStore.lance.search.nprobes: 20
+      vectorStore.lance.settings.LANCE_VERSION_RETENTION: 2d
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: LANCE_NPROBES, value: "20"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: LANCE_VERSION_RETENTION, value: 2d}
+
   - it: refuses a setting given both ways
     template: templates/deployment.yaml
     set:
@@ -204,3 +218,12 @@ tests:
       - notMatchRegex:
           path: data["settings.toml"]
           pattern: EMBEDDING_EXTRA_CONCURRENT_REQUESTS
+
+  - it: refuses extra embedding requests that are not a number
+    template: templates/settings-configmap.yaml
+    set:
+      semanticSearch.enabled: true
+      semanticSearch.embeddingExtraConcurrentRequests: four
+    asserts:
+      - failedTemplate:
+          errorPattern: embeddingExtraConcurrentRequests
