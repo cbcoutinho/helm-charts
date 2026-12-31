@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.112.0](https://github.com/cbcoutinho/helm-charts/compare/nextcloud-mcp-server-0.111.2...nextcloud-mcp-server-0.112.0) (2026-12-31)
+
+
+### Features
+
+* **helm:** named values for Lance tuning and extra embedding requests ([#374](https://github.com/cbcoutinho/helm-charts/issues/374)) ([183562f](https://github.com/cbcoutinho/helm-charts/commit/183562f46896fff8a45b17b4e4dd5f355b75ae83))
+
+
+### Bug Fixes
+
+* **helm:** update ghcr.io/cbcoutinho/nextcloud-mcp-server docker tag to v0.313.0 ([#376](https://github.com/cbcoutinho/helm-charts/issues/376)) ([c7fdb9e](https://github.com/cbcoutinho/helm-charts/commit/c7fdb9e718cb39d1d07a260bf7d8ec9f7967afe8))
+
 ## [0.111.2](https://github.com/cbcoutinho/helm-charts/compare/nextcloud-mcp-server-0.111.1...nextcloud-mcp-server-0.111.2) (2026-12-31)
 
 
