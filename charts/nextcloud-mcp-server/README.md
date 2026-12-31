@@ -255,6 +255,7 @@ Enable semantic search capabilities with BM25 hybrid search by deploying a vecto
 | `semanticSearch.scanInterval` | Scan interval in seconds | `3600` |
 | `semanticSearch.processorWorkers` | Number of concurrent processor workers | `3` |
 | `semanticSearch.queueMaxSize` | Maximum queue size for pending documents | `10000` |
+| `semanticSearch.embeddingExtraConcurrentRequests` | Extra embedding requests at once per process while indexing, on any vector store (`EMBEDDING_EXTRA_CONCURRENT_REQUESTS`). Empty keeps the server's default (4; 0 with Ollama). Server v0.310.0+ | `""` |
 | `semanticSearch.excludedTags` | Comma-separated Nextcloud tag names to exclude from indexing (`EXCLUDED_TAGS`) | `""` |
 | `semanticSearch.vectorTag` | Nextcloud tag marking files for hybrid (dense + BM25 sparse) indexing (`VECTOR_SYNC_TAG`) | `"vector-index"` |
 | `semanticSearch.keywordTag` | Nextcloud tag marking files for keyword-only (BM25 sparse) indexing (`VECTOR_SYNC_KEYWORD_TAG`); set `""` to disable; hybrid wins when a file carries both | `"keyword-index"` |
@@ -325,7 +326,7 @@ procrastinate is **opt-in**. By default document processing runs in-process via 
 - **Your values win**, per tier first, then `ingest.worker.*`, then the Lance default. With only `concurrency` set, the Lance slot default is `min(4, concurrency)`. An `INGEST_PREPARE_SLOTS` entry in `extraEnv`/`ingest.worker.extraEnv` replaces the chart's own. Set concurrency through these values: the chart does not read `settings.content` or `VECTOR_SYNC_*_CONCURRENCY`, and the CLI `--concurrency` it passes beats those variables.
 - **Version.** The minimum version is read from the image tag's release core: a leading `v` and any `-…`/`+…` suffix are ignored (`v0.308.0-p1.2.3` counts as `0.308.0`); a tag without one (a digest or branch tag) counts as new. Older servers silently ignore `INGEST_PREPARE_SLOTS`, so the defaults are not applied there and an explicit `prepareSlots` fails rendering.
 - **Choosing jobs J and slots P.** Per worker process, `M ≈ M_base + P·m_prep + S·m_parse + Q·r + J·m_doc`: `P·m_prep` for documents being prepared, `S·m_parse` for the parse subprocesses (`parseProcessSlots` × up to `parseMemLimitMb`), `Q·r` for the Lance writer queue (at most 5000 rows of about 31 KB at 768 dimensions to 39 KB at 1024, ≈ 150-195 MB), and `J·m_doc` for built points waiting for their commit (≈ 0.8 MB for a 20-chunk PDF, ≈ 39 MB for a 1000-chunk document). 16/4 is sized for the default 1Gi limit; for workers with a memory limit of at least 2.5Gi, `concurrency: "32"` with `prepareSlots: "8"` is the tested setting.
-- **Startup rule.** The server refuses to start unless `INGEST_PREPARE_WAIT_SECONDS` (600, counted only when slots are set) + 2 × `LANCE_WRITE_MAX_WAIT` (10s, Lance only) ≤ `INGEST_DOING_MAX_SECONDS` (1800) / 2. The chart sets none of these; keep the rule when you change them via `settings.content`, `extraEnv` or `vectorStore.lance.settings`.
+- **Startup rule.** The server refuses to start unless `INGEST_PREPARE_WAIT_SECONDS` (600, counted only when slots are set) + 2 × `LANCE_WRITE_MAX_WAIT` (10s, Lance only) ≤ `INGEST_DOING_MAX_SECONDS` (1800) / 2. The chart sets none of these; keep the rule when you change them via `settings.content`, `extraEnv` or `vectorStore.lance.write.maxWait`.
 - **Autoscaling.** Worker autoscaling is not part of this chart (its HPA targets the API only); apply a KEDA ScaledObject at the platform layer. If it scales on pending jobs per replica, use a target of at least the worker's job concurrency, so a replica is busy before the next one starts.
 
 **Per-role env scoping:** the two roles no longer receive identical env. The
@@ -368,8 +369,8 @@ vectorStore:
     s3:
       endpoint: https://s3.example.com
       existingSecret: lance-s3 # keys access-key-id and secret-access-key
-    settings:
-      LANCE_INDEX_CACHE_SIZE_BYTES: 1073741824
+    search:
+      indexCacheSizeBytes: 1073741824 # raise the memory limits with it
 ```
 
 | Parameter | Description | Default |
@@ -383,10 +384,27 @@ vectorStore:
 | `vectorStore.lance.s3.unsignedPayload` | Send unsigned request bodies | `false` |
 | `vectorStore.lance.s3.existingSecret` | Secret with fixed keys, under `accessKeyIdKey` and `secretAccessKeyKey` | `""` |
 | `vectorStore.lance.s3.webIdentity.roleArn` / `.tokenFile` / `.stsEndpoint` | Login with a mounted token file instead of fixed keys. Sets the standard `AWS_*` variables and turns the instance metadata lookup off | `""` |
-| `vectorStore.lance.settings` | Any other `LANCE_*` setting, by its environment variable name | `{}` |
+| `vectorStore.lance.search.indexCacheSizeBytes` | Index cache per process (`LANCE_INDEX_CACHE_SIZE_BYTES`). Raise it together with the memory limits | `""` |
+| `vectorStore.lance.search.metadataCacheSizeBytes` | Metadata cache per process (`LANCE_METADATA_CACHE_SIZE_BYTES`) | `""` |
+| `vectorStore.lance.search.nprobes` | Index partitions a search reads (`LANCE_NPROBES`) | `""` |
+| `vectorStore.lance.search.candidates` | Candidates re-ranked with full vectors (`LANCE_SEARCH_CANDIDATES`); `0` turns the re-rank off | `""` |
+| `vectorStore.lance.search.exactScanMaxRows` | Largest table or filter result that is searched exactly (`LANCE_EXACT_SCAN_MAX_ROWS`) | `""` |
+| `vectorStore.lance.search.preloadTimeoutSeconds` | Longest time the API pod stays unready to load the indexes (`LANCE_PRELOAD_TIMEOUT_SECONDS`) | `""` |
+| `vectorStore.lance.search.indexWatchSeconds` | How often the API pod looks for new or updated indexes (`LANCE_INDEX_WATCH_SECONDS`); `0` turns it off. Server v0.313.0+ | `""` |
+| `vectorStore.lance.write.maxWait` / `.minRows` | Longest wait for a shared commit (`LANCE_WRITE_MAX_WAIT`) and the queued rows that end it (`LANCE_WRITE_MIN_ROWS`). Server v0.308.0+ | `""` |
+| `vectorStore.lance.write.batchMaxRows` / `.queueMaxRows` | Most rows per commit (`LANCE_WRITE_BATCH_MAX_ROWS`) and in the queue (`LANCE_WRITE_QUEUE_MAX_ROWS`, server v0.308.0+) | `""` |
+| `vectorStore.lance.upkeep.minInterval` | Shortest time between two upkeeps during imports (`LANCE_UPKEEP_MIN_INTERVAL`); `0` turns upkeep and key-index refresh off. Server v0.307.0+ | `""` |
+| `vectorStore.lance.upkeep.smallFragments` / `.unindexedRows` | Small files (`LANCE_UPKEEP_SMALL_FRAGMENTS`) or unindexed rows (`LANCE_UPKEEP_UNINDEXED_ROWS`) that start an upkeep. Server v0.307.0+ | `""` |
+| `vectorStore.lance.upkeep.keyIndexUnindexedRows` | Unindexed rows that start a refresh of the indexes writes use (`LANCE_KEY_INDEX_UNINDEXED_ROWS`); `0` turns it off. Server v0.313.0+ | `""` |
+| `vectorStore.lance.upkeep.vectorBuildMaxRows` | Largest table the upkeep builds a missing vector index on (`LANCE_UPKEEP_VECTOR_BUILD_MAX_ROWS`). Server v0.312.0+ | `""` |
+| `vectorStore.lance.vectorIndex.type` / `.partitions` / `.numBits` / `.sampleRate` | How the vector index is built (`LANCE_VECTOR_INDEX_*`) | `""` |
+| `vectorStore.lance.vectorIndex.buildMaxRows` | Largest table the maintenance command builds indexes on (`LANCE_INDEX_BUILD_MAX_ROWS`). Server v0.301.0+ | `""` |
+| `vectorStore.lance.settings` | Any other `LANCE_*` setting, by its environment variable name. Also accepts the settings above, but not in both places | `{}` |
 | `vectorStore.lance.maintenanceJob.enabled` | Maintain the table in a daily CronJob instead of inside the server, for ingest workers that scale to zero. Turns the schedule in the server off. Needs a server v0.299.0 or later and an `s3://` table or a folder that several pods can mount, and `database.url` or `database.existingSecret` | `false` |
 | `vectorStore.lance.maintenanceJob.schedule` | Cron schedule. Spread the times when many releases share a cluster | `30 3 * * *` |
 | `vectorStore.lance.maintenanceJob.activeDeadlineSeconds` / `.resources` | Time limit and resources of a run. The memory limit must leave room for the index cache | `3600` / see `values.yaml` |
+
+An empty tuning value renders nothing, so the server's default applies; `0` is passed on. The defaults are in the server's `docs/configuration.md`. A server older than the version named above ignores the setting.
 
 **Qdrant Vector Database:**
 

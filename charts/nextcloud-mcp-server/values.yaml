@@ -688,6 +688,10 @@ semanticSearch:
   processorWorkers: 3
   # Maximum queue size for documents pending indexing
   queueMaxSize: 10000
+  # Extra embedding requests at once per process while indexing, shared by all
+  # documents (EMBEDDING_EXTRA_CONCURRENT_REQUESTS). Works on every vector store.
+  # Empty: the server's default (4; 0 with Ollama). Server v0.310.0 or later.
+  embeddingExtraConcurrentRequests: ""
   # Comma-separated Nextcloud tag names to exclude from indexing (EXCLUDED_TAGS).
   # Documents carrying any of these tags are skipped by the vector sync.
   excludedTags: ""
@@ -858,7 +862,7 @@ ingest:
     # when slots are set) + 2 × LANCE_WRITE_MAX_WAIT (10s; Lance only) must not
     # exceed INGEST_DOING_MAX_SECONDS (1800) / 2. The chart sets none of these
     # (620 ≤ 900); keep the rule when you change them via settings.content,
-    # extraEnv or vectorStore.lance.settings.
+    # extraEnv or vectorStore.lance.write.maxWait.
     prepareSlots: ""
     # Additional environment variables for the ingest-worker Pods ONLY
     # (appended after the shared extraEnv). The API-only counterpart is the
@@ -1176,14 +1180,85 @@ vectorStore:
         stsEndpoint: ""
       # 3. neither: the standard AWS credential chain
 
+    # Tuning, for the API pod, the workers and the maintenance job. An empty
+    # value renders nothing and keeps the server's default (in brackets; see the
+    # server's docs/configuration.md). 0 is a value of its own. Servers older than
+    # the version named at a setting ignore it.
+    search:
+      # Index cache per process, in bytes (LANCE_INDEX_CACHE_SIZE_BYTES)
+      # [536870912]. Raise it together with the memory limits: searches that match
+      # few chunks are fast only while the whole vector index fits (about 690 MB
+      # for 1 million chunks of 1024 dimensions).
+      indexCacheSizeBytes: ""
+      # Metadata cache per process, in bytes (LANCE_METADATA_CACHE_SIZE_BYTES)
+      # [67108864]
+      metadataCacheSizeBytes: ""
+      # Index partitions a search reads (LANCE_NPROBES) [auto: a fifth of them]
+      nprobes: ""
+      # Candidates re-ranked with their full vectors (LANCE_SEARCH_CANDIDATES)
+      # [40]. 0: no re-rank.
+      candidates: ""
+      # A table, or a search's filter, of at most this many rows is searched
+      # exactly (LANCE_EXACT_SCAN_MAX_ROWS) [1000]
+      exactScanMaxRows: ""
+      # How long the API pod may stay unready to load the indexes at start
+      # (LANCE_PRELOAD_TIMEOUT_SECONDS) [120]
+      preloadTimeoutSeconds: ""
+      # How often the API pod looks for new or updated indexes to load
+      # (LANCE_INDEX_WATCH_SECONDS) [60]. 0: never. Server v0.313.0 or later.
+      indexWatchSeconds: ""
+    # Shared commits of the ingest workers. Server v0.308.0 or later, except
+    # batchMaxRows.
+    write:
+      # Longest wait for other documents to share a commit, e.g. "10s"
+      # (LANCE_WRITE_MAX_WAIT) [10s]. See the startup rule at
+      # ingest.worker.prepareSlots.
+      maxWait: ""
+      # Queued rows that end the wait (LANCE_WRITE_MIN_ROWS) [500]; at most
+      # batchMaxRows
+      minRows: ""
+      # Most rows per commit (LANCE_WRITE_BATCH_MAX_ROWS) [1000]
+      batchMaxRows: ""
+      # Most rows held in memory (LANCE_WRITE_QUEUE_MAX_ROWS) [5000], about
+      # 31-39 KB each
+      queueMaxRows: ""
+    # Upkeep during imports. Server v0.307.0 or later.
+    upkeep:
+      # Shortest time between two upkeeps, e.g. "10m" (LANCE_UPKEEP_MIN_INTERVAL)
+      # [10m]. 0: no upkeep and no key-index refresh.
+      minInterval: ""
+      # Small files that start an upkeep (LANCE_UPKEEP_SMALL_FRAGMENTS) [32]
+      smallFragments: ""
+      # Unindexed rows that start an upkeep (LANCE_UPKEEP_UNINDEXED_ROWS) [10000]
+      unindexedRows: ""
+      # Unindexed rows that start a refresh of the indexes writes use, so commits
+      # stay fast in long imports (LANCE_KEY_INDEX_UNINDEXED_ROWS) [2000]. 0: off.
+      # Server v0.313.0 or later.
+      keyIndexUnindexedRows: ""
+      # Largest table the upkeep builds a missing vector index on
+      # (LANCE_UPKEEP_VECTOR_BUILD_MAX_ROWS) [200000 in the worker, 50000 in the
+      # API pod]. 0: never. Server v0.312.0 or later.
+      vectorBuildMaxRows: ""
+    # How the vector index is built. Applies to indexes built from then on.
+    vectorIndex:
+      # LANCE_VECTOR_INDEX_TYPE [IVF_PQ]
+      type: ""
+      # LANCE_VECTOR_INDEX_PARTITIONS [auto: about one per 3072 rows]
+      partitions: ""
+      # Bits per code (LANCE_VECTOR_INDEX_NUM_BITS) [8]
+      numBits: ""
+      # LANCE_VECTOR_INDEX_SAMPLE_RATE [64]
+      sampleRate: ""
+      # Largest table the maintenance command builds indexes on
+      # (LANCE_INDEX_BUILD_MAX_ROWS) [1000000]. 0: never. A larger table needs
+      # more maintenanceJob memory. Server v0.301.0 or later.
+      buildMaxRows: ""
+
     # Any other LANCE_* setting by its environment variable name. A map, so
-    # values files can each add their own. What is not set here keeps the server's
-    # default. See the server's docs/configuration.md. Raise the index cache
-    # together with the pod's memory limit.
+    # values files can each add their own. The settings above are accepted here
+    # too, but not in both places.
     settings: {}
-      # LANCE_INDEX_CACHE_SIZE_BYTES: 1073741824
-      # LANCE_NPROBES: 20
-      # LANCE_SEARCH_CANDIDATES: 80
+      # LANCE_VERSION_RETENTION: 1d
 
     # Maintain the table (compaction, index updates, removal of old versions and
     # deleted text) in a daily CronJob instead of inside the server. Use it when
