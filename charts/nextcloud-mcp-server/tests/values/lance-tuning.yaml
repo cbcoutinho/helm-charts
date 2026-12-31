@@ -1,0 +1,33 @@
+# A values file, not `set:`: only here do numbers arrive as floats.
+semanticSearch:
+  enabled: true
+  embeddingExtraConcurrentRequests: 0
+vectorStore:
+  backend: lance
+  lance:
+    tableUri: s3://bucket/index
+    search:
+      indexCacheSizeBytes: 1073741824
+      metadataCacheSizeBytes: 134217728
+      nprobes: auto
+      candidates: 0
+      exactScanMaxRows: 2000
+      preloadTimeoutSeconds: 300
+      indexWatchSeconds: 0
+    write:
+      maxWait: 5s
+      minRows: 400
+      batchMaxRows: 800
+      queueMaxRows: 4000
+    upkeep:
+      minInterval: 5m
+      smallFragments: 64
+      unindexedRows: 20000
+      keyIndexUnindexedRows: 3000
+      vectorBuildMaxRows: 1000000
+    vectorIndex:
+      type: IVF_RQ
+      partitions: 1024
+      numBits: 1
+      sampleRate: 128
+      buildMaxRows: 10000000

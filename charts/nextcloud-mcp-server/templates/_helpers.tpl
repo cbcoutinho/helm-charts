@@ -756,10 +756,14 @@ would lose the index.
   {{- if and $wi.tokenFile $l.s3.existingSecret -}}
     {{- fail "vectorStore.lance.s3: set existingSecret or webIdentity, not both" -}}
   {{- end -}}
+  {{- $tuning := include "nextcloud-mcp-server.lanceTuning" . | fromJson -}}
   {{- $reserved := list "LANCE_TABLE_URI" "LANCE_COMMIT" "LANCE_VERSION_STORE_DSN" "LANCE_ENDPOINT" "LANCE_REGION" "LANCE_PATH_STYLE" "LANCE_S3_UNSIGNED_PAYLOAD" "LANCE_ACCESS_KEY_ID" "LANCE_SECRET_ACCESS_KEY" -}}
   {{- range $name, $_ := $l.settings -}}
     {{- if or (not (hasPrefix "LANCE_" $name)) (has $name $reserved) -}}
-      {{- fail (printf "vectorStore.lance.settings.%s is not allowed: use it only for LANCE_* settings that have no value of their own under vectorStore.lance" $name) -}}
+      {{- fail (printf "vectorStore.lance.settings.%s is not allowed: use it only for LANCE_* settings, and set the table, commit and s3 values under vectorStore.lance" $name) -}}
+    {{- end -}}
+    {{- if hasKey $tuning $name -}}
+      {{- fail (printf "vectorStore.lance.settings.%s is also set by its named value under vectorStore.lance: remove one of the two" $name) -}}
     {{- end -}}
   {{- end -}}
   {{- if and $l.maintenanceJob.enabled (not .Values.database.url) (not .Values.database.existingSecret) -}}
@@ -785,6 +789,61 @@ would lose the index.
     {{- end -}}
   {{- end -}}
 {{- end -}}
+{{- end }}
+
+{{/*
+A setting as text. Numbers from a values file are floats: without int64,
+1073741824 would render as 1.073741824e+09.
+*/}}
+{{- define "nextcloud-mcp-server.lanceValue" -}}
+{{- if kindIs "float64" . }}{{ printf "%d" (int64 .) }}{{ else }}{{ toString . }}{{ end -}}
+{{- end }}
+
+{{/*
+The named Lance tuning values that are set, as JSON {"LANCE_…": "value"}. This
+table is the only place that maps them to their variables.
+*/}}
+{{- define "nextcloud-mcp-server.lanceTuning" -}}
+{{- $names := dict
+  "search" (dict
+    "indexCacheSizeBytes" "LANCE_INDEX_CACHE_SIZE_BYTES"
+    "metadataCacheSizeBytes" "LANCE_METADATA_CACHE_SIZE_BYTES"
+    "nprobes" "LANCE_NPROBES"
+    "candidates" "LANCE_SEARCH_CANDIDATES"
+    "exactScanMaxRows" "LANCE_EXACT_SCAN_MAX_ROWS"
+    "preloadTimeoutSeconds" "LANCE_PRELOAD_TIMEOUT_SECONDS"
+    "indexWatchSeconds" "LANCE_INDEX_WATCH_SECONDS")
+  "write" (dict
+    "maxWait" "LANCE_WRITE_MAX_WAIT"
+    "minRows" "LANCE_WRITE_MIN_ROWS"
+    "batchMaxRows" "LANCE_WRITE_BATCH_MAX_ROWS"
+    "queueMaxRows" "LANCE_WRITE_QUEUE_MAX_ROWS")
+  "upkeep" (dict
+    "minInterval" "LANCE_UPKEEP_MIN_INTERVAL"
+    "smallFragments" "LANCE_UPKEEP_SMALL_FRAGMENTS"
+    "unindexedRows" "LANCE_UPKEEP_UNINDEXED_ROWS"
+    "keyIndexUnindexedRows" "LANCE_KEY_INDEX_UNINDEXED_ROWS"
+    "vectorBuildMaxRows" "LANCE_UPKEEP_VECTOR_BUILD_MAX_ROWS")
+  "vectorIndex" (dict
+    "type" "LANCE_VECTOR_INDEX_TYPE"
+    "partitions" "LANCE_VECTOR_INDEX_PARTITIONS"
+    "numBits" "LANCE_VECTOR_INDEX_NUM_BITS"
+    "sampleRate" "LANCE_VECTOR_INDEX_SAMPLE_RATE"
+    "buildMaxRows" "LANCE_INDEX_BUILD_MAX_ROWS") -}}
+{{- $lance := .Values.vectorStore.lance -}}
+{{- $env := dict -}}
+{{- range $group, $vars := $names -}}
+  {{- range $key, $value := index $lance $group -}}
+    {{- if not (hasKey $vars $key) -}}
+      {{- fail (printf "vectorStore.lance.%s.%s is not a known value; other LANCE_* settings go in vectorStore.lance.settings" $group $key) -}}
+    {{- end -}}
+    {{- /* 0 is a value; only empty and null mean "server default" */ -}}
+    {{- if not (or (kindIs "invalid" $value) (eq (toString $value) "")) -}}
+      {{- $_ := set $env (get $vars $key) (include "nextcloud-mcp-server.lanceValue" $value) -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- toJson $env -}}
 {{- end }}
 
 {{/*
@@ -856,12 +915,14 @@ Lance settings for the API pod, the workers and the maintenance job.
 - name: LANCE_MAINTENANCE_INTERVAL
   value: "0"
 {{- end }}
+{{- range $name, $value := include "nextcloud-mcp-server.lanceTuning" . | fromJson }}
+- name: {{ $name }}
+  value: {{ $value | quote }}
+{{- end }}
 {{- range $name, $value := $l.settings }}
 {{- if not (kindIs "invalid" $value) }}
 - name: {{ $name }}
-  {{- /* Numbers from a values file are floats: without int64, 1073741824
-         would render as 1.073741824e+09. */}}
-  value: {{ ternary (printf "%d" (int64 $value)) (toString $value) (kindIs "float64" $value) | quote }}
+  value: {{ include "nextcloud-mcp-server.lanceValue" $value | quote }}
 {{- end }}
 {{- end }}
 {{- end }}

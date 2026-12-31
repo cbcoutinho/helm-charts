@@ -83,6 +83,11 @@ ENABLE_SEMANTIC_SEARCH = {{ .Values.semanticSearch.enabled }}
 VECTOR_SYNC_SCAN_INTERVAL = {{ .Values.semanticSearch.scanInterval }}
 VECTOR_SYNC_PROCESSOR_WORKERS = {{ .Values.semanticSearch.processorWorkers }}
 VECTOR_SYNC_QUEUE_MAX_SIZE = {{ .Values.semanticSearch.queueMaxSize }}
+{{- /* 0 (one request at a time) is a value; only empty means "server default" */}}
+{{- $extraRequests := .Values.semanticSearch.embeddingExtraConcurrentRequests }}
+{{- if not (or (kindIs "invalid" $extraRequests) (eq (toString $extraRequests) "")) }}
+EMBEDDING_EXTRA_CONCURRENT_REQUESTS = {{ int $extraRequests }}
+{{- end }}
 {{- with .Values.semanticSearch.excludedTags }}
 EXCLUDED_TAGS = {{ . | quote }}
 {{- end }}

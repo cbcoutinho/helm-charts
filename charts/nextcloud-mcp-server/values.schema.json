@@ -68,6 +68,7 @@
     "semanticSearch": {
       "type": "object",
       "properties": {
+        "embeddingExtraConcurrentRequests": { "type": ["integer", "string", "null"], "minimum": 0, "pattern": "^[0-9]*$" },
         "imageEmbeddings": {
           "type": "object",
           "additionalProperties": false,
