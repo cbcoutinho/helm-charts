@@ -4,6 +4,51 @@ entries:
   - annotations:
       artifacthub.io/changes: |
         - kind: fixed
+          description: "update ghcr.io/cbcoutinho/nextcloud-mcp-server docker tag to v0.312.0 (#372)"
+      grafana_dashboard: "true"
+      grafana_dashboard_folder: Nextcloud MCP
+    apiVersion: v2
+    appVersion: 0.312.0
+    created: "2026-12-31T00:08:26.996243581Z"
+    dependencies:
+    - condition: qdrant.networkMode.deploySubchart
+      name: qdrant
+      repository: https://qdrant.github.io/qdrant-helm
+      version: 1.21.0
+    - condition: ollama.enabled
+      name: ollama
+      repository: https://otwld.github.io/ollama-helm
+      version: 1.99.0
+    description: A Helm chart for deploying Nextcloud MCP Server - enables AI assistants
+      to interact with Nextcloud
+    digest: 07c68a01e0fb16b41663ee77819680ca8ea0025a0f2522209835fbde49b65fb3
+    home: https://github.com/cbcoutinho/nextcloud-mcp-server
+    icon: https://raw.githubusercontent.com/nextcloud/server/master/core/img/logo/logo.svg
+    keywords:
+    - nextcloud
+    - mcp
+    - model-context-protocol
+    - llm
+    - ai
+    - claude
+    - webdav
+    - caldav
+    - carddav
+    - helm
+    kubeVersion: '>=1.21.0-0'
+    maintainers:
+    - email: chris@coutinho.io
+      name: Chris Coutinho
+    name: nextcloud-mcp-server
+    sources:
+    - https://github.com/cbcoutinho/nextcloud-mcp-server
+    type: application
+    urls:
+    - https://github.com/cbcoutinho/helm-charts/releases/download/nextcloud-mcp-server-0.111.2/nextcloud-mcp-server-0.111.2.tgz
+    version: 0.111.2
+  - annotations:
+      artifacthub.io/changes: |
+        - kind: fixed
           description: "update ghcr.io/cbcoutinho/nextcloud-mcp-server docker tag to v0.311.0 (#367)"
         - kind: changed
           description: "PRs are squash-merged, so the PR title drives the release"
@@ -11820,4 +11865,4 @@ entries:
     urls:
     - https://github.com/cbcoutinho/helm-charts/releases/download/nextcloud-mcp-server-0.59.1/nextcloud-mcp-server-0.59.1.tgz
     version: 0.59.1
-generated: "2026-12-30T22:29:39.68055851Z"
+generated: "2026-12-31T00:08:26.997160772Z"
