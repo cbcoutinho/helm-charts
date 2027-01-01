@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.112.1](https://github.com/cbcoutinho/helm-charts/compare/nextcloud-mcp-server-0.112.0...nextcloud-mcp-server-0.112.1) (2027-01-01)
+
+
+### Bug Fixes
+
+* **helm:** update ghcr.io/cbcoutinho/nextcloud-mcp-server docker tag to v0.315.0 ([#377](https://github.com/cbcoutinho/helm-charts/issues/377)) ([2455ffb](https://github.com/cbcoutinho/helm-charts/commit/2455ffb1e4b24c3c97c2ccafc0387582f588efc7))
+
 ## [0.112.0](https://github.com/cbcoutinho/helm-charts/compare/nextcloud-mcp-server-0.111.2...nextcloud-mcp-server-0.112.0) (2026-12-31)
 
 
