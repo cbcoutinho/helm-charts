@@ -4,6 +4,51 @@ entries:
   - annotations:
       artifacthub.io/changes: |
         - kind: fixed
+          description: "update ghcr.io/cbcoutinho/nextcloud-mcp-server docker tag to v0.315.0 (#377)"
+      grafana_dashboard: "true"
+      grafana_dashboard_folder: Nextcloud MCP
+    apiVersion: v2
+    appVersion: 0.315.0
+    created: "2027-01-01T02:10:36.460081875Z"
+    dependencies:
+    - condition: qdrant.networkMode.deploySubchart
+      name: qdrant
+      repository: https://qdrant.github.io/qdrant-helm
+      version: 1.21.0
+    - condition: ollama.enabled
+      name: ollama
+      repository: https://otwld.github.io/ollama-helm
+      version: 1.99.0
+    description: A Helm chart for deploying Nextcloud MCP Server - enables AI assistants
+      to interact with Nextcloud
+    digest: d0ee8b1088e3bbf3ad7a9c1d37619df63b38f5d9cb974fcb65f6aeac473e90a5
+    home: https://github.com/cbcoutinho/nextcloud-mcp-server
+    icon: https://raw.githubusercontent.com/nextcloud/server/master/core/img/logo/logo.svg
+    keywords:
+    - nextcloud
+    - mcp
+    - model-context-protocol
+    - llm
+    - ai
+    - claude
+    - webdav
+    - caldav
+    - carddav
+    - helm
+    kubeVersion: '>=1.21.0-0'
+    maintainers:
+    - email: chris@coutinho.io
+      name: Chris Coutinho
+    name: nextcloud-mcp-server
+    sources:
+    - https://github.com/cbcoutinho/nextcloud-mcp-server
+    type: application
+    urls:
+    - https://github.com/cbcoutinho/helm-charts/releases/download/nextcloud-mcp-server-0.112.1/nextcloud-mcp-server-0.112.1.tgz
+    version: 0.112.1
+  - annotations:
+      artifacthub.io/changes: |
+        - kind: fixed
           description: "update ghcr.io/cbcoutinho/nextcloud-mcp-server docker tag to v0.313.0 (#376)"
         - kind: added
           description: "named values for Lance tuning and extra embedding requests (#374)"
@@ -11912,4 +11957,4 @@ entries:
     urls:
     - https://github.com/cbcoutinho/helm-charts/releases/download/nextcloud-mcp-server-0.59.1/nextcloud-mcp-server-0.59.1.tgz
     version: 0.59.1
-generated: "2026-12-31T15:39:18.32288096Z"
+generated: "2027-01-01T02:10:36.460564937Z"
