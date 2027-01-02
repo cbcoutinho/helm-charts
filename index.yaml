@@ -4,6 +4,51 @@ entries:
   - annotations:
       artifacthub.io/changes: |
         - kind: fixed
+          description: "update ghcr.io/cbcoutinho/nextcloud-mcp-server docker tag to v0.319.0 (#383)"
+      grafana_dashboard: "true"
+      grafana_dashboard_folder: Nextcloud MCP
+    apiVersion: v2
+    appVersion: 0.319.0
+    created: "2027-01-02T01:48:06.10351143Z"
+    dependencies:
+    - condition: qdrant.networkMode.deploySubchart
+      name: qdrant
+      repository: https://qdrant.github.io/qdrant-helm
+      version: 1.21.0
+    - condition: ollama.enabled
+      name: ollama
+      repository: https://otwld.github.io/ollama-helm
+      version: 1.99.0
+    description: A Helm chart for deploying Nextcloud MCP Server - enables AI assistants
+      to interact with Nextcloud
+    digest: eb3c79ba1acd3cffc18e58e493d481f5790f08e3c17724cb75525a61fa5adf35
+    home: https://github.com/cbcoutinho/nextcloud-mcp-server
+    icon: https://raw.githubusercontent.com/nextcloud/server/master/core/img/logo/logo.svg
+    keywords:
+    - nextcloud
+    - mcp
+    - model-context-protocol
+    - llm
+    - ai
+    - claude
+    - webdav
+    - caldav
+    - carddav
+    - helm
+    kubeVersion: '>=1.21.0-0'
+    maintainers:
+    - email: chris@coutinho.io
+      name: Chris Coutinho
+    name: nextcloud-mcp-server
+    sources:
+    - https://github.com/cbcoutinho/nextcloud-mcp-server
+    type: application
+    urls:
+    - https://github.com/cbcoutinho/helm-charts/releases/download/nextcloud-mcp-server-0.112.4/nextcloud-mcp-server-0.112.4.tgz
+    version: 0.112.4
+  - annotations:
+      artifacthub.io/changes: |
+        - kind: fixed
           description: "update ghcr.io/cbcoutinho/nextcloud-mcp-server docker tag to v0.317.0 (#381)"
       grafana_dashboard: "true"
       grafana_dashboard_folder: Nextcloud MCP
@@ -12047,4 +12092,4 @@ entries:
     urls:
     - https://github.com/cbcoutinho/helm-charts/releases/download/nextcloud-mcp-server-0.59.1/nextcloud-mcp-server-0.59.1.tgz
     version: 0.59.1
-generated: "2027-01-01T22:30:25.682666058Z"
+generated: "2027-01-02T01:48:06.10438378Z"
